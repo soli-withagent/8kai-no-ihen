@@ -62,7 +62,7 @@ let visitor,self,selfExtra,creature,farMan;
 const V=(x,z)=>new THREE.Vector3(x,0,z);
 const ENTER=V(-1.15,-2.1), WAIT=V(0,-2.05), ABOARD=V(-.6,-.12), OUT1=V(.15,-1.75), OUT2=V(1.2,-2.2);
 let vis={phase:'hidden',t:0};
-const faceLight=new THREE.PointLight(0xcfe0ff,0,1.9,1.4); scene.add(faceLight);   // 迫る顔を下から照らす
+const faceLight=new THREE.PointLight(0xcfe0ff,0,1.05,1.4); scene.add(faceLight);   // 迫る顔を下から照らす
 const selfLight=new THREE.PointLight(0xffecd4,.5,2.6,1.6); selfLight.layers.set(1); scene.add(selfLight);
 
 function setupPeople(p){
@@ -89,18 +89,18 @@ function drawFloor(){
 
 /* ============ 視点 ============ */
 let yaw=0,pitch=0,yawV=0,pitchV=0,drag=false,lx=0,ly=0,looked=false;
-const keys={};
+const keys={}, seized=()=>fx==='attack'||fx==='turned';   // 視点を奪われている間
 const hideHint=()=>{ if(!looked){ looked=true; $('lookhint').classList.add('off'); } };
 sceneEl.addEventListener('pointerdown',e=>{ if(e.target.closest('button'))return; drag=true;lx=e.clientX;ly=e.clientY; });
 addEventListener('pointerup',()=>drag=false); addEventListener('pointercancel',()=>drag=false);
-addEventListener('pointermove',e=>{ if(!drag||fx==='attack'||!state.playing) return;
+addEventListener('pointermove',e=>{ if(!drag||seized()||!state.playing) return;
   const dx=(e.clientX-lx)*.005,dy=(e.clientY-ly)*.005; yaw+=dx; pitch=clamp(pitch+dy,-.75,.62); yawV=dx;pitchV=dy; lx=e.clientX;ly=e.clientY;hideHint(); });
 addEventListener('keydown',e=>{ const k=e.key.toLowerCase(); if(['arrowleft','arrowright','arrowup','arrowdown',' '].includes(k))e.preventDefault(); if(e.repeat) return; keys[k]=true;
   if(state.playing){ if(k==='z'||k==='o')judge(true); if(k==='x'||k==='c')judge(false); }
   if(k==='enter'&&document.activeElement?.tagName!=='BUTTON'){ if(!$('startScreen').hidden) $('btnStart').click(); else if(!$('overlay').hidden) $('btnRetry').click(); } });
 addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; }); addEventListener('blur',()=>{ for(const k in keys)keys[k]=false; drag=false; });
 function look(dt){
-  if(fx==='attack'||!state.playing) return; const s=1.9*dt; let m=false;
+  if(seized()||!state.playing) return; const s=1.9*dt; let m=false;
   if(keys.arrowleft||keys.a){yaw+=s;m=true;} if(keys.arrowright||keys.d){yaw-=s;m=true;} if(keys.arrowup||keys.w){pitch+=s;m=true;} if(keys.arrowdown||keys.s){pitch-=s;m=true;}
   if(!drag){ yaw+=yawV;pitch+=pitchV; const f=Math.pow(.0012,dt); yawV*=f;pitchV*=f; } pitch=clamp(pitch,-.75,.62); if(m)hideHint();
 }
@@ -127,7 +127,8 @@ function animate(){
   level+=(levelT-level)*(1-Math.exp(-dt*5)); let L=level, HL=hallDim;
   if(room.light==='flicker'){ const d=fl(t,9)>1.15||fl(t,23)>1.9; L*=d?.08:(.92+.08*Math.random()); }
   if(mode==='title'){ L*=fl(t,3.1)>2.05?.25:1; HL*=fl(t,2.3)>1.5?.1:.75; }
-  if(fx){ const e=t-fxT; if(fx==='attack'){ const dk=(e>DARK1[0]&&e<DARK1[1])||(e>DARK2[0]&&e<DARK2[1]); if(dk){ L=0;HL=0; } else if(e<DARK1[0]){ L*=fl(t,15)>.9?.35:.8; HL*=fl(t,19)>.7?.25:1; } else if(e<DARK2[0]){ L*=.5*(fl(t,23)>1.6?.3:1); HL*=.12; } else { L*=fl(t,21)>.9?.25:.75; HL*=.05; } } if(fx==='blocked'){ L*=fl(t,15)>1.1?.4:1; HL*=e>1.72?0:fl(t,13)>.9?.35:1.25; } if(fx==='taken'){ L*=fl(t,14)>1.4?.5:1; HL*=e>.95?Math.max(.0,1-(e-.95)*1.2):(fl(t,16)>.8?.3:1.2); } }
+  if(fx){ const e=t-fxT; if(fx==='turned'){ if(e>TURN.dark&&e<TURN.lunge) L=0; else if(e>=TURN.lunge) L*=fl(t,21)>.9?.3:1.1; else if(e>TURN.split) L*=fl(t,24)>.5?.12:.95; else L*=e<.7?(fl(t,13)>.4?.1:1):(fl(t,7)>1.9?.35:1); }
+    if(fx==='attack'){ if(e>DARK[0]&&e<DARK[1]){ L=0;HL=0; } else if(e<DARK[0]){ L*=fl(t,15)>.9?.35:.8; HL*=fl(t,19)>.7?.25:1; } else { L*=fl(t,21)>.9?.25:.75; HL*=.05; } } if(fx==='blocked'){ L*=fl(t,15)>1.1?.4:1; HL*=e>1.72?0:fl(t,13)>.9?.35:1.25; } if(fx==='taken'){ L*=fl(t,14)>1.4?.5:1; HL*=e>.95?Math.max(.0,1-(e-.95)*1.2):(fl(t,16)>.8?.3:1.2); } }
   const red=room.light==='red'?.85:1; w.rect.intensity=4.6*L*red;w.spot.intensity=7*L*red;w.panelLight.material.emissiveIntensity=1.35*L;w.amb.intensity=.34*L;
   const op=clamp(door*1.6,0,1)*.75+.25, see=shaftY<-2?1:0; dawnV+=(dawn-dawnV)*(1-Math.exp(-dt*1.6)); const dw=dawnV*clamp(door,0,1); renderer.toneMappingExposure=.95+dw*.5; w.hall.intensity=(9+dw*26)*HL*op*see; w.hall2.intensity=(2.2+dw*24)*HL*see; w.hall3.intensity=(1.5+dw*70)*HL*see; w.lamps.forEach((l,i)=>l.m.color.setRGB(1.9*HL+.02,1.75*HL+.02,1.45*HL+.015)); w.exitMat.color.setScalar(.9); w.spill.intensity=(fx==='blocked'?(t-fxT>1.72?0:1.7):1.15*op)*L*see; w.spill.color.copy(w.rect.color); w.exitLight.intensity=.75*see;
   if(room.emgAlert&&t-blinkT>.42){ blinkOn=!blinkOn;blinkT=t;w.setPanel(room,blinkOn); }
@@ -138,12 +139,13 @@ function animate(){
   stepVisitor(t); stepFx(t,dt);
   if(self){ self.group.rotation.y=yaw+Math.PI; self.group.rotation.z=0; if(room.selfTilt){ self.group.rotation.z=room.selfTilt; }
     selfLight.position.set(-Math.sin(yaw)*.55,1.62,CAMZ-Math.cos(yaw)*.55); selfExtra.group.rotation.y=0; for(const a of [visitor,self,creature,selfExtra,farMan]) a.update(dt); footsteps(); }
-  faceLight.intensity=0; if(creature&&(fx==='attack'||fx==='blocked')&&creature.group.visible){ creature.at('Head',eyeP); faceLight.position.set(fx==='attack'?eyeP.x*.6:eyeP.x-.05,eyeP.y-(fx==='attack'?.22:.06),fx==='attack'?eyeP.z+.3:eyeP.z+.36); faceLight.intensity=fx==='attack'?(t-fxT>DARK2[1]?.34:0):.42*clamp((t-fxT-.5)*3,0,1)*(fl(t,18)>1?.35:1); }
+  faceLight.intensity=0; if(creature&&(fx==='attack'||fx==='blocked')&&creature.group.visible){ creature.at('Head',eyeP); faceLight.position.set(fx==='attack'?eyeP.x*.6:eyeP.x-.05,eyeP.y-(fx==='attack'?.22:.06),fx==='attack'?eyeP.z+.3:eyeP.z+.36); faceLight.intensity=fx==='attack'?(t-fxT>DARK[1]?.34:0):.42*clamp((t-fxT-.5)*3,0,1)*(fl(t,18)>1?.35:1); }
+  if(fx==='turned'&&creature){ const e=t-fxT, l=e>=TURN.lunge, q=l?creature:visitor; q.at('Head',eyeP); const s=l?.3:.34; faceLight.position.set(eyeP.x+Math.sin(SIDE)*s,eyeP.y-(l?.22:.2),eyeP.z+Math.cos(SIDE)*s); faceLight.intensity=l?.34:e>TURN.dark?0:.1*clamp((e-TURN.smile)/.8,0,1); }
   // カメラ（呼吸と走行の微振動）
   const vib=moving*.0016; let cx=0,cy=EYE+Math.sin(t*1.25)*.004+Math.sin(t*61)*vib,rz=Math.sin(t*.7)*.0016;
   if(mode==='title'){ camera.rotation.set(.01+Math.sin(t*.31)*.012,Math.sin(t*.23)*.03+(camera.aspect>1?.36:.17),0); /* 扉を右に寄せて題字の場所を空ける */ camera.position.set(0,EYE,CAMZ+.12); }
-  else if(fx!=='attack'){ camera.position.set(cx+Math.sin(t*53)*vib,cy,CAMZ); camera.rotation.set(pitch+Math.sin(t*1.1)*.0022,yaw,rz+(shake>0?(Math.random()-.5)*.02*shake:0)); }
-  grade.uniforms.uT.value=t%10; const fear=fx==='attack'?(t-fxT>DARK2[1]?.8:.35):fx?.35:0; grade.uniforms.uFear.value+=(fear-grade.uniforms.uFear.value)*(1-Math.exp(-dt*6));
+  else if(!seized()){ camera.position.set(cx+Math.sin(t*53)*vib,cy,CAMZ); camera.rotation.set(pitch+Math.sin(t*1.1)*.0022,yaw,rz+(shake>0?(Math.random()-.5)*.02*shake:0)); }
+  grade.uniforms.uT.value=t%10; const fear=fx==='turned'?(t-fxT>TURN.lunge?.8:t-fxT>TURN.split?.4:.12):fx==='attack'?(t-fxT>DARK[1]?.8:.35):fx?.35:0; grade.uniforms.uFear.value+=(fear-grade.uniforms.uFear.value)*(1-Math.exp(-dt*6));
   composer.render(dt);
   // 重い端末では解像度を自動で下げる
   acc+=raw;frames++; if(acc>2.5){ const fps=frames/acc; if(fps<26&&document.visibilityState==='visible'){ if(dpr>1){ dpr=Math.max(1,dpr-.25);needResize=true; } else bloom.enabled=false; } acc=0;frames=0; }
@@ -171,25 +173,35 @@ function footsteps(){ if(!visitor.group.visible||!['arriving','boarding','alight
   for(const n in feet){ visitor.at(n,footP); footMin=Math.min(footMin,footP.y); const f=feet[n]; if(footP.y>footMin+.05) f.up=true; else if(f.up&&footP.y<footMin+.022){ f.up=false; const inside=footP.z>-1.3; A.vary(inside?'carpet':'step',inside?4:6,{vol:inside?1.5:1.35,pan:panOf(footP),out:!inside}); } } }
 
 /* ============ 怪異の演出 ============ */
-const DARK1=[.95,1.32], DARK2=[1.86,2.12];   // 襲われるとき、明かりが消えている時間(秒)
-const eyeP=new THREE.Vector3();
+const DARK=[.9,1.22], TURN={body:1,smile:2.0,split:3.0,dark:3.55,lunge:3.95};   // 襲われるとき、明かりが消えている時間(秒)
+const eyeP=new THREE.Vector3(), SIDE=Math.atan2(-ABOARD.x,CAMZ-ABOARD.z);   // SIDE=乗り込んだ来訪者のいる向き
 function showCreature(pos,anim,speed){ creature.group.visible=true; creature.group.position.copy(pos); creature.group.rotation.set(0,0,0); creature.play(anim,.05,speed); creature.reach=creature.press=0;creature.jaw=.2;creature.twist=1; }
 let voice=null; function startFx(n){ fx=n;fxT=now();fxDone=false;cue=0; }
 let cue=0; const at=(i,e,t,fn)=>{ if(cue===i&&e>=t){ cue++; fn(); } };   // 演出の時刻に合わせて音を出す
 const morph=e=>{ const m=e<.5&&Math.sin(e*46)>(e*4-1.1); visitor.group.visible=m; creature.group.visible=!m; };   // 姿が明滅しながら入れ替わる
 function stepFx(t){
   if(!fx||!creature) return; const e=t-fxT, c=creature, g=c.group;
-  if(fx==='attack'){ // 開・失敗：来訪者の首が折れて怪異に変わる → 暗転 → 戸口に立っている → 暗転 → 目の前
-    at(0,e,0,()=>{ A.play('morph',{out:true,vol:1.1}); A.setHush(.35); }); at(1,e,DARK1[0],()=>{ A.setHush(0); A.vary('zap',3,{vol:2.6}); A.play('rattle',{vol:.5,out:true,delay:.1}); }); at(2,e,DARK1[1],()=>A.vary('zap',3,{vol:2.2}));
-    at(3,e,DARK2[0],()=>A.vary('zap',3,{vol:2.6})); at(4,e,DARK2[1],()=>{ voice=A.play('scream',{vol:1.2}); shake=1; });
-    const s=e<.42?.004:e<DARK2[1]?.002:.02, q=clamp(e/.6,0,1); camera.position.set(Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,CAMZ); camera.rotation.set(lerp(pitch0,0,ease(q))+Math.sin(t*52)*s,lerp(yaw0,0,ease(q))+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
+  if(fx==='attack'){ // 開・失敗：来訪者の首が折れて怪異に変わる → 暗転 → もう目の前
+    at(0,e,0,()=>{ A.play('morph',{out:true,vol:1.1}); A.setHush(.35); }); at(1,e,DARK[0],()=>{ A.setHush(0); A.vary('zap',3,{vol:2.6}); }); at(2,e,DARK[1],()=>{ voice=A.play('scream',{vol:1.2}); shake=1; });
+    const s=e<.42?.004:e<DARK[1]?.002:.02, q=clamp(e/.6,0,1); camera.position.set(Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,CAMZ); camera.rotation.set(lerp(pitch0,0,ease(q))+Math.sin(t*52)*s,lerp(yaw0,0,ease(q))+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
     c.reach=0; c.tilt=.34; c.nod=.06;
-    if(e<DARK1[0]){ morph(e); g.position.copy(WAIT); if(e>.1&&!c.snap){ c.snap=true; c.play('idle',.02,.5); } c.tilt=1.02*ease(clamp((e-.3)/.22,0,1)); c.jaw=.25*clamp(e-.4,0,1); c.twist=e<.75?2:.3; }
-    else if(e<DARK2[1]){ visitor.group.visible=false; g.visible=true; g.position.set(.06,0,-1.22); c.tilt=-.5; c.nod=.16; c.jaw=.45; c.twist=.25; }
-    else { const p=clamp((e-DARK2[1])/.16,0,1),k=1-(1-p)*(1-p), h=clamp((e-DARK2[1]-.16)/.62,0,1); if(c.cur!==c.act.rush) c.play('rush',.01,1.1);
+    if(e<DARK[0]){ morph(e); g.position.copy(WAIT); if(e>.1&&!c.snap){ c.snap=true; c.play('idle',.02,.5); } c.tilt=1.02*ease(clamp((e-.3)/.22,0,1)); c.jaw=.25*clamp(e-.4,0,1); c.twist=e<.75?2:.3; }
+    else { visitor.group.visible=false; g.visible=e>=DARK[1]; const p=clamp((e-DARK[1])/.16,0,1),k=1-(1-p)*(1-p), h=clamp((e-DARK[1]-.16)/.62,0,1); if(c.cur!==c.act.rush) c.play('rush',.01,1.1);
       c.reach=1; c.tilt=.2+.12*Math.sin(t*34); c.nod=.04; c.jaw=.5+1.0*Math.min(1,p*.6+h); c.twist=1.6;
       g.position.set(0,0,lerp(-.75,.02,k)+h*.1); c.at('Head',eyeP); g.position.y=EYE-.075-(eyeP.y-g.position.y); g.position.x=-(eyeP.x-g.position.x); g.position.z+=lerp(-.5,CAMZ-.40+h*.055,k)-(eyeP.z);   // 顔がちょうど目の前で止まる
-      if(e>=DARK2[1]+.82&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; c.snap=false; A.setHush(1); endRun(false); }); } } }
+      if(e>=DARK[1]+.82&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; c.snap=false; A.setHush(1); endRun(false); }); } } }
+  else if(fx==='turned'){ // 開・失敗（もう一つ）：乗り込んで動き出したあと、振り向いて笑い、怪異に変わる
+    const v=visitor, K=TURN, dx=-Math.sin(SIDE), dz=-Math.cos(SIDE);   // dx,dz=自分から見た来訪者の方向
+    at(0,e,0,()=>{ A.vary('zap',3,{vol:2.4}); A.setHush(.25); }); at(1,e,.75,()=>A.play('neck',{pan:-.25,vol:.8})); at(2,e,K.smile+.15,()=>A.play('chuckle',{pan:-.1,vol:.9}));
+    at(3,e,K.split,()=>{ A.play('morph',{vol:.9}); A.vary('zap',3,{vol:2.4}); }); at(4,e,K.dark,()=>{ A.setHush(0); movingT=0; A.play('stop',{vol:.9}); shake=.6; A.play('rattle',{vol:.7}); }); at(5,e,K.lunge,()=>{ voice=A.play('scream',{vol:1.2}); shake=1; });
+    const look=ease(clamp((e-.1)/1.25,0,1)), lean=.2*ease(clamp((e-K.smile)/1.5,0,1)), s=e<K.split?.0015:e<K.lunge?.005:.02;
+    const px=dx*lean, pz=CAMZ+dz*lean; camera.position.set(px+Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,pz); camera.rotation.set(lerp(pitch0,-.03,look)+Math.sin(t*52)*s,lerp(yaw0,SIDE,look)+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
+    if(e<K.dark){ const h=ease(clamp((e-.7)/.75,0,1)), b=ease(clamp((e-K.body)/1.05,0,1)), full=SIDE-Math.PI;   // 首が先に回り、体があとからついてくる
+      v.group.rotation.y=Math.PI+full*b; v.headYaw=clamp(full*(h-b),-1.75,0); const m=clamp((e-K.smile)/.85,0,1), x=clamp((e-K.split)/.35,0,1);
+      v.smileTo(1.15*ease(m)+.5*x*x); v.gape=.07*m+.17*x; v.headTilt=-.16*ease(m)-.3*ease(x); const black=x>0&&Math.sin(e*52)>.3-x*1.6; if(black!==!!v.look.black) v.setBlack(black); }
+    else { v.group.visible=false; g.visible=e>=K.lunge; if(c.cur!==c.act.rush) c.play('rush',.01,1.1); const p=clamp((e-K.lunge)/.16,0,1),k=1-(1-p)*(1-p),n=clamp((e-K.lunge-.16)/.66,0,1), far=lerp(.75,.40,k)-n*.055;
+      c.reach=1; c.tilt=-.2-.12*Math.sin(t*34); c.nod=.04; c.jaw=.5+1.0*Math.min(1,p*.6+n); c.twist=1.6; g.rotation.y=SIDE; g.position.set(0,0,0); c.at('Head',eyeP); g.position.set(px+dx*far-eyeP.x,EYE-.075-eyeP.y,pz+dz*far-eyeP.z);
+      if(e>=K.lunge+.85&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ g.visible=false; visitorHide(); v.setLook(null); v.smileTo(0); A.setHush(1); endRun(false); }); } } }
   else if(fx==='blocked'){ // 閉・正解：迫ってくるが、閉まる扉に阻まれる
     at(0,e,0,()=>A.play('morph',{out:true,vol:1.3}));
     morph(e); const p=clamp((e-.4)/.55,0,1); g.position.set(.235*p,0,lerp(WAIT.z,-1.71,p*p)); c.at('Head',eyeP); g.position.y=EYE-.02-(eyeP.y-g.position.y); c.jaw=clamp(e*1.5,0,1); c.press=ease(clamp((e-.5)*2.4,0,1));   // 右の窓に顔と手を押しつける
@@ -222,6 +234,12 @@ function nextFloor(){
   after(RIDE,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); A.play('chime',{vol:.8});
     after(420,()=>{ state.arrived=true; openDoors(); if(vis.phase==='aboard'){ visitor.setLook(null); after(700,()=>go('alighting','walk',1.1)); } else after(850,visitorArrive); }); });
 }
+// 異変を見落として「開」：成功と同じように乗り込み、扉が閉まり、動き出す。……そして振り向く
+let trick;   // 検証用：どちらの演出にするかを固定する
+const FAKE=ANOMALIES.filter(a=>!a.set.look&&!a.set.light);
+function betray(){ state.arrived=false; Object.assign(room,ROOM0); if(Math.random()<RATE) Object.assign(room,FAKE[Math.floor(Math.random()*FAKE.length)].set);   // 本当の成功と見分けがつかないように
+  movingT=1; levelT=.62; A.play('start',{vol:.7}); applyRoom(); A.setDread(.28+.5*(state.floor+1)/TARGET); after(520,()=>A.vary('groan',3,{vol:.55+.4*state.floor/TARGET,pan:Math.random()*1.2-.6}));
+  after(1500,()=>{ yaw0=Math.atan2(Math.sin(yaw),Math.cos(yaw)); pitch0=pitch; document.body.classList.add('seized'); vis.phase='turning'; showCreature(ABOARD,'idle',.5); creature.group.visible=false; startFx('turned'); }); }
 let forced;
 function judge(open){
   if(state.locked||!state.playing) return; state.locked=true; setButtons(false); A.play('button'); const hit=$(open?'btnExit':'btnStay'); hit.classList.add('hit'); setTimeout(()=>hit.classList.remove('hit'),900);   // 押したボタンは少しのあいだ点灯
@@ -230,6 +248,7 @@ function judge(open){
   if(right){ state.floor++; const last=state.floor>=TARGET;
     if(open){ go('boarding','walk',1.15); after(1450,()=>closeDoors()); after(3300,last?win:nextFloor); }
     else { closeDoors(); startFx('blocked'); after(2700,()=>{ visitorHide(); last?win():nextFloor(); }); } }
+  else if(open&&!room.look&&(trick??Math.random()<.5)){ go('boarding','walk',1.15); after(1450,()=>closeDoors()); after(3300,betray); }
   else if(open){ yaw0=Math.atan2(Math.sin(yaw),Math.cos(yaw)); pitch0=pitch; doorTarget=1; document.body.classList.add('seized'); creature.snap=false; showCreature(WAIT,'idle',.5); startFx('attack'); }
   else { closeDoors(true); showCreature(V(.04,-4.7),'rush',1.3); fxEnd=false; startFx('taken'); }
 }
@@ -270,4 +289,4 @@ loadPeople(mgr).then(async p=>{ await loaded; await sounds; setupPeople(p); titl
 
 /* 検証用（開発サーバーでのみ使う） */
 if(import.meta.env.DEV) window.__dbg={state,room,A,ANOMALIES,w,scene,camera,renderer,composer,THREE,get visitor(){return visitor},get creature(){return creature},get self(){return self},get vis(){return vis},get fx(){return fx},get fps(){return frames/acc},get dpr(){return dpr},
-  slow:k=>{ts=k;}, setDpr:k=>{dpr=k;needResize=true;}, step:(sec)=>{ const o=ts; ts=1; for(let i=0;i<sec/.016;i++){ vt+=.016; stepVisitor(vt); stepFx(vt,.016); for(const a of [visitor,creature]) a.update(.016); door+=(doorTarget-door)*(1-Math.exp(-.016*3.6)); } ts=o; }, look:(p,y)=>{pitch=p;yaw=y;yawV=pitchV=0;}, force:n=>{ forced=n===null?null:ANOMALIES[n]; }, judge, begin, win, endRun, deaths:()=>deaths, nextFloor, set:o=>{ Object.assign(room,ROOM0,o); applyRoom(); }, pose:o=>{ if(visitor){ visitor.setLook(o); } }, floor:n=>{state.floor=n;panelFloor=floorName(n);drawFloor();} };
+  slow:k=>{ts=k;}, setDpr:k=>{dpr=k;needResize=true;}, step:(sec)=>{ const o=ts; ts=1; for(let i=0;i<sec/.016;i++){ vt+=.016; stepVisitor(vt); stepFx(vt,.016); for(const a of [visitor,creature]) a.update(.016); door+=(doorTarget-door)*(1-Math.exp(-.016*3.6)); } ts=o; }, look:(p,y)=>{pitch=p;yaw=y;yawV=pitchV=0;}, trick:v=>{trick=v;}, force:n=>{ forced=n===null?null:ANOMALIES[n]; }, judge, begin, win, endRun, deaths:()=>deaths, nextFloor, set:o=>{ Object.assign(room,ROOM0,o); applyRoom(); }, pose:o=>{ if(visitor){ visitor.setLook(o); } }, floor:n=>{state.floor=n;panelFloor=floorName(n);drawFloor();} };

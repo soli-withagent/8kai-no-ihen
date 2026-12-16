@@ -26,7 +26,7 @@ const to=(p,v,t=.06)=>p.setTargetAtTime(v,ctx.currentTime,t);
 export function ambience(door,move,outside){ if(!ctx) return;
   to(hallLP.frequency,260*Math.pow(62,Math.min(1,door*1.15))); to(hall.gain,.34+.66*door);
   if(loops.cabin) to(loops.cabin.g.gain,.7*hush,.1); if(loops.hall) to(loops.hall.g.gain,(outside?hallVol:0)*hush,.12);
-  if(loops.run){ to(loops.run.g.gain,Math.pow(move,1.3)*.85,.08); to(loops.run.s.playbackRate,.72+.28*move,.1); }
+  if(loops.run){ to(loops.run.g.gain,Math.pow(move,1.3)*.85*(.2+.8*hush),.15); to(loops.run.s.playbackRate,.72+.28*move,.1); }
   if(loops.dread) to(loops.dread.g.gain,dread*hush,hush<1?.05:1.2); }
 export function play(k,{vol=1,pan=0,rate=1,out=false,delay=0}={}){
   if(!ctx||!buf[k]) return null; const s=ctx.createBufferSource(),g=ctx.createGain(); s.buffer=buf[k];s.playbackRate.value=rate;g.gain.value=vol; s.connect(g); let o=g;

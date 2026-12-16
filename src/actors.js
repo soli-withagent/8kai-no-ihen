@@ -96,6 +96,9 @@ function grin(a,amt){ const b=a.bones; a.smile=a.smile||Object.fromEntries(['LMo
   move('LMouthCorner',.017,.013,-.004);move('RMouthCorner',-.017,.013,-.004);move('LUpperlip',.004,.004,0);move('RUpperlip',-.004,.004,0);move('MJaw',0,-.006,0); }
 function softBrow(a){ for(const n of ['LInnerEyebrow','RInnerEyebrow']){ const b=a.bones[n]; b.getWorldPosition(v); v.y+=.0045; b.parent.worldToLocal(v); b.position.copy(v); } }
 
+// 笑いの強さを毎フレーム変えるためのもの。顔を向けた先でも崩れないよう、骨ごとの移動量を先に測っておく
+function prepSmile(a){ grin(a,1); const d={}; for(const n in a.smile) d[n]=a.bones[n].position.clone().sub(a.smile[n]); grin(a,0); a.smileTo=k=>{ for(const n in d) a.bones[n].position.copy(a.smile[n]).addScaledVector(d[n],k); }; }
+
 // 目の周りが黒く落ちくぼみ、黒い涙が流れる顔
 function hollowFace(map){ const im=map.image,S=1024,c=document.createElement('canvas'); c.width=c.height=S; const x=c.getContext('2d'); x.drawImage(im,0,0,S,S);
   for(const [u,s] of [[.431,1],[.567,-1]]){ const ex=u*S,ey=.281*S; const g=x.createRadialGradient(ex,ey,S*.008,ex,ey,S*.05); g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(.5,'rgba(4,2,3,.92)');g.addColorStop(1,'rgba(10,4,6,0)'); x.fillStyle=g;x.beginPath();x.ellipse(ex,ey,S*.052,S*.044,0,0,7);x.fill();
@@ -105,9 +108,10 @@ function hollowFace(map){ const im=map.image,S=1024,c=document.createElement('ca
 /* 来訪者 */
 export function makeVisitor(p,env){ const a=new Actor(p.woman,{env});
   eyeballs(a,new THREE.MeshStandardMaterial({color:0x020202,roughness:.06,metalness:.1,envMap:env}),.0159,.0008); a.eyes.forEach(e=>e.visible=false);
-  softBrow(a); a.look={}; a.poses.push(()=>{ if(a.look.neck){ a.turn('Neck',dirOf(a,Z),.45*a.look.neck); a.turn('Head',dirOf(a,Z),.75*a.look.neck); } });
+  softBrow(a); prepSmile(a); a.look={}; a.headYaw=a.headTilt=a.gape=0; const Y=new THREE.Vector3(0,1,0); a.poses.push(()=>{ if(a.headYaw){ a.turn('Spine2',Y,.15*a.headYaw); a.turn('Neck',Y,.3*a.headYaw); a.turn('Head',Y,.55*a.headYaw); } if(a.headTilt) a.turn('Head',dirOf(a,Z),a.headTilt); if(a.gape) a.turn('MJaw',dirOf(a,X).clone(),a.gape); if(a.look.neck){ a.turn('Neck',dirOf(a,Z),.45*a.look.neck); a.turn('Head',dirOf(a,Z),.75*a.look.neck); } });
   const hollow=hollowFace(p.woman.tex.head.map), plain=a.mats.head.map;
-  a.setLook=l=>{ a.look=l||{}; a.eyes.forEach(e=>e.visible=!!a.look.black); a.mats.head.map=a.look.black?hollow:plain; a.model.scale.setScalar(.01*(a.look.tall?1.2:1)); if(a.look.tall) a.model.scale.x=a.model.scale.z=.0098; grin(a,a.look.grin?1:0); };
+  a.setLook=l=>{ a.look=l||{}; a.headYaw=a.headTilt=a.gape=0; a.eyes.forEach(e=>e.visible=!!a.look.black); a.mats.head.map=a.look.black?hollow:plain; a.model.scale.setScalar(.01*(a.look.tall?1.2:1)); if(a.look.tall) a.model.scale.x=a.model.scale.z=.0098; grin(a,a.look.grin?1:0); };
+  a.setBlack=on=>{ a.look.black=on; a.eyes.forEach(e=>e.visible=on); a.mats.head.map=on?hollow:plain; };
   return a; }
 
 /* 鏡の中の自分（鏡のレイヤーだけに存在） */
