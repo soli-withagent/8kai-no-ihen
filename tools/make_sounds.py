@@ -88,9 +88,6 @@ snd["open"] = verb(mix(1.9, (0, fade(peak(lp(sw, 1500), -14))), (.03, env(peak(r
 snd["close"] = verb(mix(2.1, (0, env(peak(roll[::-1], -10), [(0, 0), (.1, .7), (.9, 1), (1.12, 0)])), (.05, env(peak(lp(hp(train[::-1], 90), 2200), -15), [(0, .3), (.9, 1), (1.1, 0)])), (1.08, fade(clunk(900, -5), .002, .25)), (1.1, peak(cut(load("ドアを閉める2"), 0, .4), -12)), (1.13, peak(lp(sw, 2200), -15))), IR_CAB, .45)
 bell = load("ding"); bell = hp(bell, 300)
 snd["chime"] = verb(fade(peak(bell, -11), .002, .4), IR_CAB, .25, .4)
-# 異変の到着音：同じ鐘が、逆再生で吸い込まれてから、低くよじれて鳴る
-b2 = glide(bell, .80, .70); wob = np.sin(2 * np.pi * 6.5 * np.arange(len(b2)) / SR) * .35 + .75
-snd["chimeBad"] = verb(mix(2.6, (0, fade(peak(rate(bell[::-1], 1.5)[-n(.5):], -17), .1, .01)), (.5, peak(b2 * wob, -11)), (.5, peak(glide(bell, .565, .53), -15))), IR_HALL, .3)
 snd["button"] = verb(mix(.35, (0, peak(hp(sw, 120), -10)), (.012, peak(tone(1318, .16, .002, 22) + .3 * tone(2637, .16, .002, 34), -15))), IR_CAB, .2)
 # ---------- 足音 ----------
 def steps(name, count, length, pre=.012, thr=.3):
@@ -123,7 +120,7 @@ snd["over"] = verb(mix(4.4, (0, peak(h3, -4)), (0, peak(rate(h3, .6), -9)), (.35
 morning = load("スズメが鳴く朝"); m = hp(cut(morning, 0, 9.5), 180)      # 8階：扉が開くと、外は朝
 snd["clear"] = env(peak(m, -7), [(0, 0), (1.6, 1), (6.5, .9), (9.5, 0)])
 snd["stamp"] = verb(mix(.5, (0, fade(peak(lp(shut, 700), -8), .001, .25)), (0, peak(lp(sw, 3000), -13))), IR_CAB, .25)
-# ---------- 異変のときだけ鳴る音 ----------
+# ---------- 異変に添える音（見た目でも必ず分かる異変だけ） ----------
 mic = load("マイクノイズ")
 for i in range(3):
     d = [.09, .16, .26][i]; tt = np.arange(n(d)) / SR; buzz = signal.sawtooth(2 * np.pi * 100 * tt) * (.6 + .4 * rng.random(len(tt))); snd[f"zap{i}"] = verb(fade(peak(hp(buzz, 400) + 1.2 * peak(hp(mic[n(1 + i):n(1 + i) + len(tt)], 1500), -6), -19), .001, .02), IR_CAB, .3)

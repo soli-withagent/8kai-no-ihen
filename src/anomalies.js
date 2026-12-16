@@ -1,9 +1,9 @@
-/* 異変の一覧（32種）。room の値を変えるだけ。見た目への反映は main.js の applyRoom */
+/* 異変の一覧（31種）。room の値を変えるだけ。見た目への反映は main.js の applyRoom */
 export const ROOM0={
   people:'8',kg:'600', btnCount:9,btnMissing:false,btnAllOn:false,btnLit:0,emgAlert:false,
   self:true,selfTilt:0,selfExtra:false,selfGrin:false,hands:false,
   poster:'normal',adEvil:false,light:'normal',wet:false,railGone:false,
-  indDown:false,indBad:false,badChime:false,
+  indDown:false,indBad:false,
   look:null,far:false,unitOpen:false,exitRed:false,signWrong:false,
 };
 const a=(area,name,set)=>({area,name,set});
@@ -30,12 +30,11 @@ export const ANOMALIES=[
   a('左の壁','掲示の文字がおかしい',{poster:'garbled'}),
   a('左の壁','掲示が裏返っている',{poster:'flipped'}),
   a('左の壁','掲示が黒く塗り潰されている',{poster:'blank'}),
-  // 天井・床・音
+  // 天井・床
   a('天井','天井灯が赤い',{light:'red'}),
   a('天井','天井灯がチラついている',{light:'flicker'}),
   a('天井','天井灯が青白い',{light:'blue'}),
   a('床','床が濡れている',{wet:true}),
-  a('音','到着音がおかしい',{badChime:true}),
   // 来訪者
   a('来訪者','来訪者が後ろを向いたまま立っている',{look:{back:1}}),
   a('来訪者','来訪者の首が曲がっている',{look:{neck:1}}),

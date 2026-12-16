@@ -210,7 +210,7 @@ function nextFloor(){
   if(state.anomaly) Object.assign(room,state.anomaly.set);
   movingT=1; levelT=.62; A.play('start',{vol:.42}); applyRoom(); hud();
   after(1380,()=>A.play('stop',{vol:.5}));
-  after(1500,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); A.play(room.badChime?'chimeBad':'chime',{vol:.62});   // 異音は「到着音がおかしい」のときだけ
+  after(1500,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); A.play('chime',{vol:.62});
     after(420,()=>{ state.arrived=true; openDoors(); if(vis.phase==='aboard'){ visitor.setLook(null); go('alighting','walk',1.1); } else after(250,visitorArrive); }); });
 }
 let forced;
