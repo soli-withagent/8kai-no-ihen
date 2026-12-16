@@ -19,8 +19,10 @@
 | `src/actors.js` | 来訪者・鏡の中の自分・怪異 |
 | `src/anomalies.js` | 異変の一覧 |
 | `src/textures.js` | 質感・掲示物・LED表示（すべてコードで生成） |
-| `src/audio.js` | 音 |
+| `src/audio.js` | 音の再生（廊下の音は扉が閉まるとこもる、足音は足の接地に同期） |
 | `tools/convert-avatars.mjs` | 人物モデルの変換ツール |
+| `tools/make_sounds.py` | 録音素材から効果音を作るツール |
+| `tools/render-buttons.mjs` | 開・閉ボタンの画像を3Dで作るツール |
 
 `npm install` → `npm run dev`（開発） / `npm run build`（本番ビルド）。Vite + Three.js。
 

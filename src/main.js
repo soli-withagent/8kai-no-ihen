@@ -5,11 +5,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { ac, startHum, ding, screech, moveSound, doorMotor, thud, click } from './audio.js';
+import * as A from './audio.js';
 import { buildWorld, H } from './world.js';
 import { loadPeople, makeVisitor, makeSelf, makeCreature } from './actors.js';
 import { ROOM0, ANOMALIES } from './anomalies.js';
-import { led } from './textures.js';
 
 const $=id=>document.getElementById(id);
 const clamp=THREE.MathUtils.clamp, lerp=THREE.MathUtils.lerp; let vt=0,ts=1; const now=()=>vt;   // 演出用の時計（処理落ちしても飛ばない）
@@ -107,6 +106,7 @@ function look(dt){
 
 /* ============ ループ ============ */
 let fx=null,fxT=0,fxDone=false, door=0,doorV=0,doorTarget=0, level=1,levelT=1, moving=0,movingT=0, blinkOn=false,blinkT=0, shake=0, shaftY=0, mode='title', hallDim=1;
+let zapOn=false,zapT=0,dripT=0,dawn=0,dawnV=0;
 const clock=new THREE.Clock(); let acc=0,frames=0;
 const fl=(t,s)=>Math.sin(t*s)+Math.sin(t*s*1.73+1.3)+Math.sin(t*s*2.91+.7);
 function animate(){
@@ -124,23 +124,26 @@ function animate(){
   level+=(levelT-level)*(1-Math.exp(-dt*5)); let L=level, HL=hallDim;
   if(room.light==='flicker'){ const d=fl(t,9)>1.15||fl(t,23)>1.9; L*=d?.08:(.92+.08*Math.random()); }
   if(mode==='title'){ L*=fl(t,3.1)>2.05?.25:1; HL*=fl(t,2.3)>1.5?.1:.75; }
-  if(fx){ const e=t-fxT; if(fx==='attack') L*=fl(t,17)>.4?.2:1.1; if(fx==='blocked'){ L*=fl(t,15)>1.1?.4:1; HL*=fl(t,13)>.9?.35:1.25; } if(fx==='taken'){ L*=fl(t,14)>1.4?.5:1; HL*=e>.95?Math.max(.0,1-(e-.95)*1.2):(fl(t,16)>.8?.3:1.2); } }
+  if(fx){ const e=t-fxT; if(fx==='attack') L*=fl(t,17)>.4?.2:1.1; if(fx==='blocked'){ L*=fl(t,15)>1.1?.4:1; HL*=e>1.72?0:fl(t,13)>.9?.35:1.25; } if(fx==='taken'){ L*=fl(t,14)>1.4?.5:1; HL*=e>.95?Math.max(.0,1-(e-.95)*1.2):(fl(t,16)>.8?.3:1.2); } }
   const red=room.light==='red'?.85:1; w.rect.intensity=4.6*L*red;w.spot.intensity=7*L*red;w.panelLight.material.emissiveIntensity=1.35*L;w.amb.intensity=.34*L;
-  const op=clamp(door*1.6,0,1)*.75+.25, see=shaftY<-2?1:0; w.hall.intensity=9*HL*op*see; w.hall2.intensity=2.2*HL*see; w.hall3.intensity=1.5*HL*see; w.lamps.forEach((l,i)=>l.m.color.setRGB(1.9*HL+.02,1.75*HL+.02,1.45*HL+.015)); w.exitMat.color.setScalar(.9); w.spill.intensity=(fx==='blocked'?1.7:1.15*op)*L*see; w.spill.color.copy(w.rect.color); w.exitLight.intensity=.75*see;
+  const op=clamp(door*1.6,0,1)*.75+.25, see=shaftY<-2?1:0; dawnV+=(dawn-dawnV)*(1-Math.exp(-dt*1.6)); const dw=dawnV*clamp(door,0,1); renderer.toneMappingExposure=.95+dw*.5; w.hall.intensity=(9+dw*26)*HL*op*see; w.hall2.intensity=(2.2+dw*24)*HL*see; w.hall3.intensity=(1.5+dw*70)*HL*see; w.lamps.forEach((l,i)=>l.m.color.setRGB(1.9*HL+.02,1.75*HL+.02,1.45*HL+.015)); w.exitMat.color.setScalar(.9); w.spill.intensity=(fx==='blocked'?(t-fxT>1.72?0:1.7):1.15*op)*L*see; w.spill.color.copy(w.rect.color); w.exitLight.intensity=.75*see;
   if(room.emgAlert&&t-blinkT>.42){ blinkOn=!blinkOn;blinkT=t;w.setPanel(room,blinkOn); }
+  if(room.light==='flicker'&&state.playing){ const d=L<level*.5; if(d&&!zapOn&&t-zapT>.11){ A.vary('zap',3,{vol:2.4}); zapT=t; } zapOn=d; }
+  if(room.wet&&state.arrived&&!fx&&t>dripT){ A.vary('drip',3,{vol:1.5,pan:Math.sin(yaw)*.5}); dripT=t+1.2+Math.random()*1.7; }
+  A.ambience(mode==='title'?.4:door,moving,see);
   // 人物
   stepVisitor(t); stepFx(t,dt);
   if(self){ self.group.rotation.y=yaw+Math.PI; self.group.rotation.z=0; if(room.selfTilt){ self.group.rotation.z=room.selfTilt; }
-    selfLight.position.set(-Math.sin(yaw)*.55,1.62,CAMZ-Math.cos(yaw)*.55); selfExtra.group.rotation.y=0; for(const a of [visitor,self,creature,selfExtra,farMan]) a.update(dt); }
+    selfLight.position.set(-Math.sin(yaw)*.55,1.62,CAMZ-Math.cos(yaw)*.55); selfExtra.group.rotation.y=0; for(const a of [visitor,self,creature,selfExtra,farMan]) a.update(dt); footsteps(); }
   faceLight.intensity=0; if(creature&&(fx==='attack'||fx==='blocked')&&creature.group.visible){ creature.at('Head',eyeP); faceLight.position.set(eyeP.x*.6,eyeP.y-.22,fx==='attack'?Math.min(eyeP.z+.5,.5):eyeP.z+.2); faceLight.intensity=fx==='attack'?.55:.09; }
   // カメラ（呼吸と走行の微振動）
   const vib=moving*.0016; let cx=0,cy=EYE+Math.sin(t*1.25)*.004+Math.sin(t*61)*vib,rz=Math.sin(t*.7)*.0016;
-  if(mode==='title'){ camera.rotation.set(.01+Math.sin(t*.31)*.012,Math.sin(t*.23)*.035+(camera.aspect>1?.36:0),0); /* 横長では扉を右に寄せて文字の場所を空ける */ camera.position.set(0,EYE,CAMZ+.12); }
+  if(mode==='title'){ camera.rotation.set(.01+Math.sin(t*.31)*.012,Math.sin(t*.23)*.03+(camera.aspect>1?.36:.17),0); /* 扉を右に寄せて題字の場所を空ける */ camera.position.set(0,EYE,CAMZ+.12); }
   else if(fx!=='attack'){ camera.position.set(cx+Math.sin(t*53)*vib,cy,CAMZ); camera.rotation.set(pitch+Math.sin(t*1.1)*.0022,yaw,rz+(shake>0?(Math.random()-.5)*.02*shake:0)); }
   grade.uniforms.uT.value=t%10; const fear=fx==='attack'?1:fx?.35:0; grade.uniforms.uFear.value+=(fear-grade.uniforms.uFear.value)*(1-Math.exp(-dt*6));
   composer.render(dt);
   // 重い端末では解像度を自動で下げる
-  acc+=raw;frames++; if(acc>2.5){ const fps=frames/acc; if(fps<36&&document.visibilityState==='visible'){ if(dpr>1){ dpr=Math.max(1,dpr-.25);needResize=true; } else bloom.enabled=false; } acc=0;frames=0; }
+  acc+=raw;frames++; if(acc>2.5){ const fps=frames/acc; if(fps<26&&document.visibilityState==='visible'){ if(dpr>1){ dpr=Math.max(1,dpr-.25);needResize=true; } else bloom.enabled=false; } acc=0;frames=0; }
 }
 
 /* ============ 来訪者の動き ============ */
@@ -158,36 +161,46 @@ function stepVisitor(t){
   else if(vis.phase==='alighting'){ const p=clamp(e/1.7,0,1); if(p<.62){ g.position.lerpVectors(ABOARD,OUT1,p/.62); face(visitor,headTo(ABOARD,OUT1),.16); } else { g.position.lerpVectors(OUT1,OUT2,(p-.62)/.38); face(visitor,headTo(OUT1,OUT2),.16); } if(p>=1) visitorArrive(); }
 }
 
+// 足が床に着いた瞬間に足音を鳴らす（廊下は硬い床、かごの中はカーペット）
+const footP=new THREE.Vector3(), feet={L_Foot:{up:false},R_Foot:{up:false}}; let footMin=9;
+const panOf=p=>{ const dx=p.x-camera.position.x,dz=p.z-camera.position.z,r=Math.hypot(dx,dz)||1; return (dx*Math.cos(yaw)-dz*Math.sin(yaw))/r*.85; };
+function footsteps(){ if(!visitor.group.visible||!['arriving','boarding','alighting'].includes(vis.phase)) return;
+  for(const n in feet){ visitor.at(n,footP); footMin=Math.min(footMin,footP.y); const f=feet[n]; if(footP.y>footMin+.05) f.up=true; else if(f.up&&footP.y<footMin+.022){ f.up=false; const inside=footP.z>-1.3; A.vary(inside?'carpet':'step',inside?4:6,{vol:inside?1.5:1.35,pan:panOf(footP),out:!inside}); } } }
+
 /* ============ 怪異の演出 ============ */
 const eyeP=new THREE.Vector3();
 function showCreature(pos,anim,speed){ creature.group.visible=true; creature.group.position.copy(pos); creature.group.rotation.set(0,0,0); creature.play(anim,.05,speed); creature.reach=creature.press=0;creature.jaw=.2;creature.twist=1; }
-function startFx(n){ fx=n;fxT=now();fxDone=false; screech(); }
+let voice=null; function startFx(n){ fx=n;fxT=now();fxDone=false;cue=0; }
+let cue=0; const at=(i,e,t,fn)=>{ if(cue===i&&e>=t){ cue++; fn(); } };   // 演出の時刻に合わせて音を出す
 const morph=e=>{ const m=e<.5&&Math.sin(e*46)>(e*4-1.1); visitor.group.visible=m; creature.group.visible=!m; };   // 姿が明滅しながら入れ替わる
 function stepFx(t){
   if(!fx||!creature) return; const e=t-fxT, c=creature, g=c.group;
   if(fx==='attack'){ // 開・失敗：来訪者が怪異に変わって襲ってくる
+    at(0,e,0,()=>A.play('morph')); at(1,e,.36,()=>{ voice=A.play('scream',{vol:1.15}); });
     morph(e); const p=clamp((e-.42)/.62,0,1),k=p*p*p; g.position.set(0,0,lerp(WAIT.z,.0,k)); c.jaw=clamp(e*1.4,0,1); c.reach=clamp((e-.35)*2.4,0,1);
     c.at('Head',eyeP); g.position.y=(EYE-.03-(eyeP.y-g.position.y))*ease(p); g.position.x=-(eyeP.x-g.position.x)*ease(p);   // 顔がちょうど目線の高さに来るように合わせる
     const q=clamp(e/.5,0,1),s=.012+p*.055; camera.position.set(Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,CAMZ+p*.05); camera.rotation.set(lerp(pitch0,0,ease(q))+Math.sin(t*52)*s,lerp(yaw0,0,ease(q))+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
-    if(p>=1&&!fxDone){ fxDone=true; blackout(()=>{ c.group.visible=false; endRun(false); }); } }
+    if(p>=1&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; endRun(false); }); } }
   else if(fx==='blocked'){ // 閉・正解：迫ってくるが、閉まる扉に阻まれる
+    at(0,e,0,()=>A.play('morph',{out:true,vol:1.3}));
     morph(e); const p=clamp((e-.4)/.55,0,1); g.position.set(.235*p,0,lerp(WAIT.z,-1.6,p*p)); c.at('Head',eyeP); g.position.y=EYE-.02-(eyeP.y-g.position.y); c.jaw=clamp(e*1.5,0,1); c.press=ease(clamp((e-.5)*2.4,0,1));   // 右の窓に顔と手を押しつける
-    if(p>=1&&!fxDone){ fxDone=true; shake=1; thud(); setTimeout(()=>{ if(fx==='blocked') shake=.8; },210); }
+    if(p>=1&&!fxDone){ fxDone=true; shake=1; A.play('bang0',{pan:.15}); A.play('nails',{pan:.2,delay:.42}); setTimeout(()=>{ if(fx==='blocked'){ shake=.8; A.play('bang1',{pan:.25}); } },210); }
     if(e>2.05){ fx=null; g.visible=false; } }
   else if(fx==='taken'){ // 閉・失敗：後ろから現れた怪異に、来訪者が奥へ連れ去られる（右の窓越しに見える道筋を通る）
     const v=visitor.group, line=z=>.138*(.55-z);
+    at(0,e,.02,()=>A.play('rush',{out:true,vol:1.5,pan:.15})); at(1,e,.93,()=>{ voice=A.play('taken',{out:true,vol:1.9,pan:.12}); });
     if(e<.95){ const p=clamp(e/.8,0,1),k=p*p,z=lerp(-4.7,WAIT.z-.42,k); g.position.set(lerp(line(-4.7),.2,k),0,z); face(c,lerp(-.35,-.2,k),1); c.reach=clamp((e-.3)*2,0,.9); c.jaw=clamp(e*1.2,0,1); v.position.x=lerp(0,.14,clamp(e/.9,0,1)); if(e>.5) face(visitor,.5,.07); }
     else { if(!fxDone){ fxDone=true; visitor.play('rush',.1,.7); c.play('limp',.1,1.7); shake=.5; }
       const p=clamp((e-.95)/1.35,0,1),k=p*p*.8+p*.2,z=lerp(WAIT.z-.42,-6.7,k),x=lerp(.2,line(z),clamp(p*2.2,0,1)); g.position.set(x,0,z); face(c,0,.2); c.reach=.8;
       v.position.set(lerp(.14,line(z+.45),clamp(p*2.2,0,1))+Math.sin(t*23)*.04,-.06*Math.min(1,p*6),z+.45); v.rotation.set(-.36*Math.min(1,p*5),Math.sin(t*19)*.25,Math.sin(t*27)*.14);
-      if(p>=1&&!fxEnd){ fxEnd=true; blackout(()=>{ g.visible=false; v.rotation.set(0,0,0); visitorHide(); endRun(true); }); } } }
+      if(p>=1&&!fxEnd){ fxEnd=true; voice?.stop(.25); A.play('over',{vol:.8}); blackout(()=>{ g.visible=false; v.rotation.set(0,0,0); visitorHide(); endRun(true); }); } } }
 }
 let yaw0=0,pitch0=0,fxEnd=false;
 function blackout(cb){ const f=$('flash'); f.style.transition='none'; f.style.opacity=1; setTimeout(()=>{ fx=null; cb(); f.style.transition='opacity .5s'; f.style.opacity=0; },260); }
 
 /* ============ 進行 ============ */
 const setButtons=on=>{ $('btnExit').disabled=$('btnStay').disabled=!on; document.body.classList.toggle('can-act',on); };
-const openDoors=()=>{ doorTarget=1; doorMotor(); }, closeDoors=()=>{ doorTarget=0; doorMotor(); };
+const openDoors=()=>{ doorTarget=1; A.play('open',{vol:1.5}); }, closeDoors=(slow)=>{ doorTarget=0; A.play('close',{rate:slow?.72:1,vol:.75}); };
 let run=0; const after=(ms,fn)=>{ const r=run; setTimeout(()=>{ if(r===run) fn(); },ms); };   // やり直したら古い予約は無効
 function ready(){ if(state.playing&&!fx&&state.arrived){ state.locked=false; setButtons(true); } }
 function nextFloor(){
@@ -195,49 +208,57 @@ function nextFloor(){
   Object.assign(room,ROOM0); state.anomalyActive=Math.random()<RATE; state.anomaly=state.anomalyActive?ANOMALIES[Math.floor(Math.random()*ANOMALIES.length)]:null;
   if(forced!==undefined){ state.anomaly=forced;state.anomalyActive=!!forced;forced=undefined; }
   if(state.anomaly) Object.assign(room,state.anomaly.set);
-  movingT=1; levelT=.62; moveSound(); applyRoom(); hud();
-  after(1500,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); ding(room.badChime?'dissonant':'normal');   // 異音は「到着音がおかしい」のときだけ
+  movingT=1; levelT=.62; A.play('start',{vol:.42}); applyRoom(); hud();
+  after(1380,()=>A.play('stop',{vol:.5}));
+  after(1500,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); A.play(room.badChime?'chimeBad':'chime',{vol:.62});   // 異音は「到着音がおかしい」のときだけ
     after(420,()=>{ state.arrived=true; openDoors(); if(vis.phase==='aboard'){ visitor.setLook(null); go('alighting','walk',1.1); } else after(250,visitorArrive); }); });
 }
 let forced;
 function judge(open){
-  if(state.locked||!state.playing) return; state.locked=true; setButtons(false); click();
+  if(state.locked||!state.playing) return; state.locked=true; setButtons(false); A.play('button'); const hit=$(open?'btnExit':'btnStay'); hit.classList.add('hit'); setTimeout(()=>hit.classList.remove('hit'),900);   // 押したボタンは少しのあいだ点灯
+ 
   const right=open!==state.anomalyActive;
   if(right){ state.floor++; const last=state.floor>=TARGET;
-    if(open){ go('boarding','walk',1.15); after(1450,closeDoors); after(2500,last?win:nextFloor); }
+    if(open){ go('boarding','walk',1.15); after(1450,()=>closeDoors()); after(2500,last?win:nextFloor); }
     else { closeDoors(); startFx('blocked'); after(2700,()=>{ visitorHide(); last?win():nextFloor(); }); } }
   else if(open){ yaw0=Math.atan2(Math.sin(yaw),Math.cos(yaw)); pitch0=pitch; doorTarget=1; showCreature(WAIT,'rush',1.25); startFx('attack'); }
-  else { closeDoors(); showCreature(V(.04,-4.7),'rush',1.3); fxEnd=false; startFx('taken'); }
+  else { closeDoors(true); showCreature(V(.04,-4.7),'rush',1.3); fxEnd=false; startFx('taken'); }
 }
 
 /* ============ 画面 ============ */
 let shareText='';
-function drawBig(t,bad){ const c=$('ovLed'); c.width=900;c.height=360; led(c.getContext('2d'),900,360,t,{cols:17,rows:9,color:bad?'255,86,52':'255,158,54',bg:'#060505',dim:.06}); }
-function hud(){ const f=state.floor; [...$('ladder').children].forEach((el,i)=>{ el.classList.toggle('done',i<f); el.classList.toggle('now',i===f); }); $('hudFloor').textContent=floorName(f); $('deathCount').textContent=deaths; }
-function showResult(kind,title,floor,text,hint,share){ state.playing=false; document.body.classList.remove('playing'); $('overlay').dataset.kind=kind; $('ovTitle').textContent=title; $('ovBig').textContent=floor; drawBig(floor,kind!=='clear'); $('ovText').innerHTML=text; $('ovHint').textContent=hint; shareText=share; $('overlay').hidden=false; hud(); }
-function endRun(lost){ deaths++; const r=floorName(state.floor), stat=`<span class="stat">到達 <b>${r}</b><i></i>ゲームオーバー <b>${deaths}</b> 回</span>`;
-  if(lost) showResult('lost','見殺し',r,'あなたが見捨てた誰かが、<wbr>闇へ連れ去られた'+stat,'救えなかった。スクショ＆「#8階の異変」でシェア',`『8階の異変』${r}で、住人を見殺しにしてしまった…。あなたは救える？ #8階の異変`);
-  else showResult('caught','GAME OVER',r,'あなたは異変を見抜けず、<wbr>闇に連れ込まれた'+stat,'悔しい？スクショ＆「#8階の異変」でシェアして仲間を道連れに',`『8階の異変』${r}で異変に呑まれた…。あなたは何階まで上がれる？ #8階の異変`); }
-function win(){ panelFloor='8F'; drawFloor(); ding('normal');
-  showResult('clear','CLEAR','8F','全8階を見抜いて脱出成功！<span class="stat">'+(deaths?`ゲームオーバー <b>${deaths}</b> 回でクリア`:'<b>一度も失敗せず</b>クリア')+'</span>','自慢していい記録。スクショ＆「#8階の異変」でシェアしよう',(deaths?`『8階の異変』ゲームオーバー${deaths}回で全8階クリア！`:'『8階の異変』失敗ゼロで全8階クリア！')+' あなたは何回で辿り着ける？ #8階の異変'); deaths=0; }
-function share(){ const url=location.href; if(navigator.share){ navigator.share({title:'8階の異変',text:shareText,url}).catch(()=>{}); return; } open('https://twitter.com/intent/tweet?text='+encodeURIComponent(shareText)+'&url='+encodeURIComponent(url),'_blank','noopener'); }
-function title(){ mode='title'; doorTarget=door=.46; shaftY=-7; movingT=0; levelT=.8; Object.assign(room,ROOM0); state.floor=0;panelFloor='8F'; applyRoom(); w.drawSign('8F'); if(creature){ showCreature(V(.02,-4.3),'idle',.7); creature.jaw=.55;creature.twist=.4; } }
-function begin(){ run++; ac(); startHum(); mode='play'; fx=null; state.playing=true; document.body.classList.add('playing'); yaw=pitch=yawV=pitchV=0; door=doorTarget=0; shaftY=0; state.floor=0; panelFloor='B1'; visitorHide(); creature.group.visible=false; nextFloor(); }
-$('btnStart').onclick=()=>{ deaths=0; $('startScreen').hidden=true; begin(); };
-$('btnRetry').onclick=()=>{ $('overlay').hidden=true; begin(); };
+function hud(){ $('deaths').hidden=!deaths; $('deathCount').textContent=deaths; }
+const stampTime=()=>{ const d=new Date(); return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日　${d.getHours()}時${String(d.getMinutes()).padStart(2,'0')}分`; };
+function showResult(kind,title,floor,text,total,hint,share){ state.playing=false; document.body.classList.remove('playing'); const o=$('overlay'); o.dataset.kind=kind; $('rTitle').textContent=kind==='clear'?'運行報告書':'事故報告書';
+  $('ovTitle').innerHTML=title.replace(' ','<br>'); $('ovBig').textContent=floor; $('ovText').innerHTML=text; $('rTotal').textContent=total; $('rTime').textContent=stampTime(); $('ovHint').textContent=hint; shareText=share; o.hidden=false; o.classList.remove('stamped'); hud();
+  setTimeout(()=>{ if(!o.hidden){ o.classList.add('stamped'); A.play('stamp'); } },kind==='clear'?700:950); }
+function endRun(lost){ deaths++; const r=floorName(state.floor), n=`ゲームオーバー　${deaths}回`;
+  if(lost) showResult('lost','見殺し',r,'あなたが見捨てた誰かが、<wbr>闇へ連れ去られた',n,'救えなかった。スクショ＆「#8階の異変」でシェア',`『8階の異変』${r}で、住人を見殺しにしてしまった…。あなたは救える？ #8階の異変`);
+  else showResult('caught','GAME OVER',r,'あなたは異変を見抜けず、<wbr>闇に連れ込まれた',n,'悔しい？スクショ＆「#8階の異変」でシェアして仲間を道連れに',`『8階の異変』${r}で異変に呑まれた…。あなたは何階まで上がれる？ #8階の異変`); }
+// 8階：扉が開くと、外は朝
+function win(){ state.locked=true; setButtons(false); Object.assign(room,ROOM0); applyRoom(); movingT=1; levelT=.62; A.play('start',{vol:.42}); hud();
+  after(1380,()=>A.play('stop',{vol:.5})); after(1500,()=>{ movingT=0; panelFloor='8F'; drawFloor(); levelT=1; A.play('chime',{vol:.62}); visitorHide(); dawn=1; A.setMorning(true); after(420,()=>{ openDoors(); A.play('clear',{out:true,vol:2.2}); }); });
+  after(4300,()=>{ const d=deaths; showResult('clear','CLEAR','8F','全8階を見抜いて<wbr>脱出成功！',d?`ゲームオーバー　${d}回でクリア`:'一度も失敗せずクリア','自慢していい記録。スクショ＆「#8階の異変」でシェアしよう',(d?`『8階の異変』ゲームオーバー${d}回で全8階クリア！`:'『8階の異変』失敗ゼロで全8階クリア！')+' あなたは何回で辿り着ける？ #8階の異変'); deaths=0; }); }
+function share(){ A.play('button'); const url=location.href; if(navigator.share){ navigator.share({title:'8階の異変',text:shareText,url}).catch(()=>{}); return; } open('https://twitter.com/intent/tweet?text='+encodeURIComponent(shareText)+'&url='+encodeURIComponent(url),'_blank','noopener'); }
+function title(){ mode='title'; w.notice.visible=false; doorTarget=door=.46; shaftY=-7; movingT=0; levelT=.8; Object.assign(room,ROOM0); state.floor=0;panelFloor='8F'; applyRoom(); w.drawSign('8F'); if(creature){ showCreature(V(.02,-4.3),'idle',.7); creature.jaw=.55;creature.twist=.4; } }
+function begin(){ run++; A.unlock(); mode='play'; w.notice.visible=true; fx=null; dawn=0; A.setMorning(false); state.playing=true; document.body.classList.add('playing'); yaw=pitch=yawV=pitchV=0; door=doorTarget=0; shaftY=0; state.floor=0; panelFloor='B1'; visitorHide(); creature.group.visible=false; nextFloor(); }
+$('btnStart').onclick=()=>{ deaths=0; $('startScreen').hidden=true; A.unlock(); A.play('button'); begin(); };
+$('btnRetry').onclick=()=>{ $('overlay').hidden=true; A.play('button'); begin(); };
 $('btnShare').onclick=share; $('btnExit').onclick=()=>judge(true); $('btnStay').onclick=()=>judge(false);
-for(let i=0;i<=TARGET;i++) $('ladder').append(document.createElement('i'));
+const sound=()=>{ const m=A.isMuted(); $('btnSound').setAttribute('aria-pressed',String(!m)); $('soundState').textContent=m?'切':'入'; }; $('btnSound').onclick=()=>{ A.setMute(!A.isMuted()); sound(); }; sound();
 $('lookhint').textContent=touch?'ドラッグで見回す':'ドラッグ／矢印キーで見回す';
 
 /* ============ 起動 ============ */
 applyRoom(); w.spot.intensity=7;w.rect.intensity=4.6;w.hall.intensity=9;w.hall2.intensity=2.2;w.hall3.intensity=1.5;w.shaft.visible=false; w.panelLight.material.emissiveIntensity=1.35;
 w.bakeEnv(); w.bakeEnv();
-const mgr=new THREE.LoadingManager(); mgr.onProgress=(u,n,t)=>{ $('loadBar').style.width=Math.round(n/t*100)+'%'; };
+const part=[0,0], prog=()=>{ if($('btnStart').disabled) $('btnStart').textContent=`読み込み中　${Math.round((part[0]*.7+part[1]*.3)*100)}%`; };
+const mgr=new THREE.LoadingManager(); mgr.onProgress=(u,n,t)=>{ part[0]=Math.max(part[0],n/Math.max(t,17)); prog(); };
+const sounds=A.preload(v=>{ part[1]=v; prog(); }).catch(e=>console.warn('音なしで続けます',e));
 const loaded=new Promise(r=>mgr.onLoad=r);
 renderer.setAnimationLoop(animate); title();
-loadPeople(mgr).then(async p=>{ await loaded; setupPeople(p); title(); renderer.compile(scene,camera); document.body.classList.add('loaded'); $('btnStart').disabled=false; $('btnStart').textContent='乗り込む'; })
+loadPeople(mgr).then(async p=>{ await loaded; await sounds; setupPeople(p); title(); renderer.compile(scene,camera); document.body.classList.add('loaded'); $('btnStart').disabled=false; $('btnStart').textContent='乗り込む'; })
   .catch(e=>{ console.error(e); $('btnStart').textContent='読み込みに失敗しました。再読み込みしてください'; });
 
 /* 検証用（開発サーバーでのみ使う） */
-if(import.meta.env.DEV) window.__dbg={state,room,ANOMALIES,w,scene,camera,renderer,composer,THREE,get visitor(){return visitor},get creature(){return creature},get self(){return self},get vis(){return vis},get fx(){return fx},get fps(){return frames/acc},get dpr(){return dpr},
+if(import.meta.env.DEV) window.__dbg={state,room,A,ANOMALIES,w,scene,camera,renderer,composer,THREE,get visitor(){return visitor},get creature(){return creature},get self(){return self},get vis(){return vis},get fx(){return fx},get fps(){return frames/acc},get dpr(){return dpr},
   slow:k=>{ts=k;}, setDpr:k=>{dpr=k;needResize=true;}, step:(sec)=>{ const o=ts; ts=1; for(let i=0;i<sec/.016;i++){ vt+=.016; stepVisitor(vt); stepFx(vt,.016); for(const a of [visitor,creature]) a.update(.016); door+=(doorTarget-door)*(1-Math.exp(-.016*3.6)); } ts=o; }, look:(p,y)=>{pitch=p;yaw=y;yawV=pitchV=0;}, force:n=>{ forced=n===null?null:ANOMALIES[n]; }, judge, begin, win, endRun, deaths:()=>deaths, nextFloor, set:o=>{ Object.assign(room,ROOM0,o); applyRoom(); }, pose:o=>{ if(visitor){ visitor.setLook(o); } }, floor:n=>{state.floor=n;panelFloor=floorName(n);drawFloor();} };

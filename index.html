@@ -24,56 +24,55 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
+<!-- 題字・判子のかすれ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter>
+  <filter id="ink" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" result="d"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -5.2 0 0 3.55" result="m"/><feComposite in="d" in2="m" operator="in"/></filter>
+</defs></svg>
 <div id="stage">
   <div class="scene" id="scene">
     <div class="hud">
-      <div class="hud-floor"><b id="hudFloor">B1</b><div class="ladder" id="ladder" aria-hidden="true"></div><span>8F</span></div>
-      <div class="hud-death">ゲームオーバー <b id="deathCount">0</b></div>
+      <p id="deaths" hidden>ゲームオーバー <span id="deathCount">0</span>回</p>
+      <button class="sound" id="btnSound" aria-label="音の入り切り" aria-pressed="true">音<span id="soundState">入</span></button>
     </div>
-    <div class="lookhint" id="lookhint">ドラッグで見回す</div>
+    <p class="lookhint" id="lookhint">ドラッグで見回す</p>
     <div class="controls">
-      <button class="act act-open" id="btnExit" disabled>
-        <span class="cap"><i class="tri pl"></i><i class="bar"></i><i class="tri pr"></i></span>
-        <span class="txt"><b>開</b><small>招き入れる</small></span>
-      </button>
-      <button class="act act-close" id="btnStay" disabled>
-        <span class="cap"><i class="tri pr"></i><i class="bar"></i><i class="tri pl"></i></span>
-        <span class="txt"><b>閉</b><small>逃げる</small></span>
-      </button>
+      <button class="act open" id="btnExit" disabled aria-label="開：招き入れる"><i></i><span>招き入れる</span></button>
+      <button class="act close" id="btnStay" disabled aria-label="閉：逃げる"><i></i><span>逃げる</span></button>
     </div>
   </div>
   <div class="flash" id="flash"></div>
 
-  <div class="overlay result" id="overlay" hidden>
-    <div class="rcard" id="resultCard">
-      <div class="rhead"><span>8階の異変</span><span class="rbadge" id="ovTitle">GAME OVER</span></div>
-      <div class="rled"><canvas id="ovLed" width="900" height="360"></canvas><span id="ovBig" class="sr">B1</span></div>
-      <p class="rsub" id="ovText"></p>
-      <div class="rtag">#8階の異変</div>
-    </div>
-    <div class="ractions">
-      <button class="btn btn-share" id="btnShare">結果をシェア</button>
-      <button class="btn" id="btnRetry">もう一度</button>
-    </div>
-    <p class="hint" id="ovHint"></p>
+  <div class="overlay start" id="startScreen">
+    <h1 class="logo">8階の異変</h1>
+    <section class="paper notice">
+      <h2>エレベーターをご利用の方へ</h2>
+      <ol>
+        <li>扉が開いたら、<wbr>かごの中と<wbr>扉の向こうを<wbr>よく見てください。</li>
+        <li>異変があれば<wbr><b>「閉」</b>を押して、<wbr>逃げてください。</li>
+        <li>何もおかしくなければ<wbr><b>「開」</b>を押して、<wbr>招き入れてください。</li>
+        <li>一度でも見誤ると、<wbr>そこで終わりです。</li>
+      </ol>
+      <p class="sign"><span>8階まで上がれば、出られます。</span><span>管理組合</span></p>
+      <button class="go" id="btnStart" disabled>読み込み中</button>
+      <p class="memo">音が出ます。イヤホン推奨。</p>
+    </section>
   </div>
 
-  <div class="overlay start" id="startScreen">
-    <div class="title">
-      <h1><span class="t8">8</span><span class="tk">階の異変</span></h1>
-      <p class="tag">扉が開くたび、それを見抜け</p>
-    </div>
-    <div class="how">
-      <p class="lead">扉が開いたら、<wbr>かごの中と、<wbr>扉の向こうをよく見回す。</p>
+  <div class="overlay result" id="overlay" hidden>
+    <section class="paper report">
+      <h2>昇降機　<span id="rTitle">事故報告書</span></h2>
+      <div class="reach"><span>到達階</span><strong id="ovBig">B1</strong></div>
       <dl>
-        <div class="r-close"><dt>異変がある</dt><dd><b>閉</b>逃げる</dd></div>
-        <div class="r-open"><dt>何もおかしくない</dt><dd><b>開</b>招き入れる</dd></div>
+        <div><dt>日時</dt><dd id="rTime"></dd></div>
+        <div><dt>状況</dt><dd id="ovText"></dd></div>
+        <div><dt>通算</dt><dd id="rTotal"></dd></div>
       </dl>
-      <p class="rule">見抜けば1階上がる。<wbr>だが一度でも見誤れば、<wbr>そこで終わり。<br>目指すは最上階・<em>8階</em>。</p>
-      <div class="load"><i id="loadBar"></i></div>
-      <button class="btn" id="btnStart" disabled>読み込み中</button>
-      <p class="hint">音が出ます。イヤホン推奨。</p>
-    </div>
+      <p class="sign"><span>8階の異変</span><span>#8階の異変</span></p>
+      <div class="stamp" id="ovTitle">GAME OVER</div>
+    </section>
+    <div class="ractions"><button class="go light" id="btnRetry">もう一度</button><button class="go line" id="btnShare">結果をシェア</button></div>
+    <p class="hint" id="ovHint"></p>
   </div>
 </div>
 <script type="module" src="/src/main.js"></script>

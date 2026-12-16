@@ -84,7 +84,9 @@ export function buildWorld(scene,renderer){
   w.emg=button(-.085,.43,'!',{size:.8}); w.emg.fm.emissive.set(0xff2410); w.emg.rm.emissive.set(0xff2410);
   const emT=T.cv(256,96); emT.ctx.fillStyle='#fff';emT.ctx.textAlign='center';emT.ctx.textBaseline='middle';emT.ctx.font=`bold 62px ${T.JP}`;emT.ctx.fillText('非常',128,52); pa(pl(.15,.056),new THREE.MeshStandardMaterial({map:T.tex(emT.c),transparent:true,roughness:.6}),.045,.43,.0235);
   // 開閉ボタン・スピーカー・鍵
-  const oc=(x,open)=>{ const k=T.cv(128,128),c=k.ctx; c.fillStyle=open?'#3f8f60':'#c9ccc6';c.fillRect(0,0,128,128);c.fillStyle=open?'#fff':'#222';c.fillRect(61,36,6,56);const tr=(cx,d)=>{c.beginPath();c.moveTo(cx+d*17,64);c.lineTo(cx-d*10,42);c.lineTo(cx-d*10,86);c.fill();}; tr(36,open?-1:1);tr(92,open?1:-1); const b=button(x,-.4,''); b.fm.map=T.tex(k.c); return b; };
+  const sqB=new RoundedBoxGeometry(.074,.074,.02,3,.006), sqC=new RoundedBoxGeometry(.06,.06,.016,3,.005), sqU=sqC.attributes.uv, sqP=sqC.attributes.position; for(let i=0;i<sqP.count;i++) sqU.setXY(i,sqP.getX(i)/.06+.5,sqP.getY(i)/.06+.5);
+  const oc=(x,open)=>{ const k=T.cv(256,256),c=k.ctx; c.fillStyle='#e6e3d9';c.fillRect(0,0,256,256);c.fillStyle=open?'#0d6b3f':'#1a1a19';c.textAlign='center';c.textBaseline='middle';c.font=`bold 120px ${T.JP}`;c.fillText(open?'開':'閉',128,162);c.fillRect(126,36,4,45);const tr=(cx,d)=>{c.beginPath();c.moveTo(cx+d*20,58);c.lineTo(cx-d*12,37);c.lineTo(cx-d*12,79);c.fill();}; tr(128+(open?-29:-32),open?-1:1);tr(128+(open?29:32),open?1:-1);
+    pa(sqB,chrome,x,-.4,.018); const tx=T.tex(k.c); pa(sqC,new THREE.MeshStandardMaterial({map:tx,roughness:.4,emissive:0xffe2b4,emissiveMap:tx,emissiveIntensity:.16}),x,-.4,.026); };
   oc(-.072,true); oc(.072,false);
   const gr=new THREE.InstancedMesh(new THREE.CircleGeometry(.0034,10),black,60),m4=new THREE.Matrix4(); for(let i=0;i<60;i++){ m4.setPosition((i%12-5.5)*.014,-.535-Math.floor(i/12)*.014,.0185);gr.setMatrixAt(i,m4); } P.add(gr);
   pa(new THREE.CylinderGeometry(.014,.014,.006,20),chrome,0,-.655,.019,{rx:Math.PI/2}); pa(box(.003,.015,.002),black,0,-.655,.0225);
@@ -99,8 +101,8 @@ export function buildWorld(scene,renderer){
 
   /* ---- 左壁：掲示 ---- */
   const POS=T.cv(640,760); w.posTex=T.tex(POS.c); w.drawPos=m=>{ T.drawPoster(POS,m); w.posTex.needsUpdate=true; };
-  add(pl(.5,.594),new THREE.MeshStandardMaterial({map:w.posTex,roughness:.75}),-W/2+.004,1.5,.05,{ry:Math.PI/2});
-  const tape=std({color:0xcfc9b0,roughness:.6,transparent:true,opacity:.75}); for(const [y,z] of [[1.79,-.19],[1.79,.29],[1.21,-.19],[1.21,.29]]) add(pl(.07,.028),tape,-W/2+.006,y,z,{ry:Math.PI/2,rz:(y+z)%1*.5});
+  w.notice=new THREE.Group(); scene.add(w.notice); add(pl(.5,.594),new THREE.MeshStandardMaterial({map:w.posTex,roughness:.75}),-W/2+.004,1.5,.05,{ry:Math.PI/2,parent:w.notice});
+  const tape=std({color:0xcfc9b0,roughness:.6,transparent:true,opacity:.75}); for(const [y,z] of [[1.79,-.19],[1.79,.29],[1.21,-.19],[1.21,.29]]) add(pl(.07,.028),tape,-W/2+.006,y,z,{ry:Math.PI/2,rz:(y+z)%1*.5,parent:w.notice});
 
   /* ---- 手すり ---- */
   const rail=(len,pos,ry)=>{ const g=new THREE.Group(); add(new THREE.CylinderGeometry(.019,.019,len,20),chrome,0,0,0,{rz:Math.PI/2,cast:true,parent:g}); for(const s of [-1,1]){ add(new THREE.SphereGeometry(.019,16,12),chrome,s*len/2,0,0,{parent:g}); add(new THREE.CylinderGeometry(.009,.009,.06,12),chrome,s*(len/2-.14),0,-.03,{rx:Math.PI/2,parent:g}); add(new THREE.CylinderGeometry(.026,.026,.006,20),chrome,s*(len/2-.14),0,-.057,{rx:Math.PI/2,parent:g}); } g.position.set(...pos);g.rotation.y=ry;scene.add(g);return g; };
