@@ -22,6 +22,8 @@
   | `413341.mp3` | Elevator Interior in an old loft building / flood-mix | 走行音・かごの中・昇降路の物音 |
   | `209973.mp3` | Very old lift / jrosin | 発車・昇降路のきしみ |
   | `511171.mp3` | Laugh - female / giordrix | 振り向いた来訪者の笑い声 |
+  | `652992.mp3` | Creepy Girl Laugh / IENBA | 背後で重なる笑い声 |
+  | `366099.mp3` | succubus laughter raw / bevibeldesign | 背後で重なる笑い声 |
 
 加工の手順は `tools/make_sounds.py`。
 

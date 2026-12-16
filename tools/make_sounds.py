@@ -130,13 +130,27 @@ def croak(src, d, f0, f1, g=.050):
 throat = rate(cut(man, .3, 2.2), .55)
 snd["rattle"] = verb(env(peak(croak(throat, 1.9, 30, 13), -8), [(0, 0), (.12, 1), (1.4, .9), (1.9, .2), (2.1, 0)]), IR_CAB, .3, .4)
 snd["morph"] = verb(mix(1.5, (0, peak(bone[:n(1.2)], -7)), (.05, peak(rate(bone, .58)[:n(1.3)], -7)), (.13, peak(ankle, -11)), (.44, peak(rate(ankle, .7), -10)), (0, env(peak(lp(worm, 2200)[:n(1.2)], -15), [(0, .2), (.5, 1), (1.2, 0)])), (.3, peak(blood[:n(.9)], -17)), (.25, env(peak(croak(throat, 1.0, 16, 24), -13), [(0, 0), (.4, 1), (1.2, 0)]))), IR_HALL, .22)
+trem = lambda x, f: x * (.62 + .38 * signal.sawtooth(2 * np.pi * (f + 3 * np.sin(np.arange(len(x)) / SR * 9)) * np.arange(len(x)) / SR, .3))      # 喉が震えるような濁り
 # 首がゆっくり回る音
 snd["neck"] = verb(mix(1.5, *[(at, fade(peak(lp(rate(cut(ankle, 0, .3), r), 3200), g), .001, .08)) for at, r, g in [(0, .75, -14), (.21, .9, -17), (.38, .68, -11), (.6, .85, -16), (.74, .62, -10)]]), IR_CAB, .3, .3)
 # 本物の女性の笑い。笑うほど声が低く、遅くなっていく所を使い、後半だけ同じ声の低い影を重ねる
 lg = hp(cut(load("511171"), 11.74, 14.15), 150, 3); lv = np.sqrt(signal.sosfiltfilt(signal.butter(2, 3, "lowpass", fs=SR, output="sos"), lg ** 2).clip(1e-9)); lg = fade(rate(lg * np.minimum(4, (lv.max() / lv) ** .55), .95), .03, .3); lg = sat(rms(lg, -15), 1.4)   # 消え入る後半も聞こえるように持ち上げる
-snd["chuckle"] = verb(mix(2.6, (0, peak(lg, -5)), (.07, env(peak(rate(lg, .62)[:n(2.45)], -11), [(0, 0), (.9, 0), (1.5, 1), (2.45, 1)]))), IR_CAB, .16, .35)
+def bend(x, pts):                                                                                              # 途中で速さと高さが変わっていく（点は 出力の秒, 速さ）
+    t, v = zip(*pts); r = np.interp(np.arange(n(t[-1])) / SR, t, v); pos = np.cumsum(r); pos = pos[pos < len(x) - 1]; return np.interp(pos, np.arange(len(x)), x)
+def side(x, p, late=.0): g = np.stack([np.concatenate([x, np.zeros(n(.02))]) * np.sqrt((1 - p) / 2), np.concatenate([np.zeros(n(.0006 * abs(p))), x, np.zeros(n(.02) - n(.0006 * abs(p)))]) * np.sqrt((1 + p) / 2)], 1); return np.concatenate([np.zeros((n(late), 2)), g])
+PRE, SPLIT = .4, 1.5                                                                                           # 笑い始め／口が裂ける時刻（秒）
+own = peak(lg, -6); sink = bend(np.concatenate([own, own[n(.55):n(1.9)]]), [(0, 1), (.95, 1), (1.6, .62), (2.5, .40)])   # 笑いながら、人には出せない低さまで沈む
+swell = verb(own[:n(.5)], IR_HALL, 1.4, 1.2)[::-1]; swell = env(swell[-n(PRE + .12):], [(0, 0), (.3, .5), (PRE, 1), (PRE + .12, 0)])     # 声より先に、残響だけが逆さに寄ってくる
+kid, hag = hp(load("652992"), 250), hp(load("366099"), 180)
+growl = trem(bend(own, [(0, .5), (1.2, .42), (2.4, .30)]), 21); gl = sat(peak(lp(growl, 1400), 0), 3)
+near = mix(3.1, (0, peak(swell, -15)), (PRE, st(peak(sink, -6))),
+    (PRE, env(side(peak(rate(lg, .80), -10), -.85, .11), [(0, 0), (.7, 0), (1.3, 1), (2.6, .9)])), (PRE, env(side(peak(rate(lg, 1.13), -12), .85, .19), [(0, 0), (.8, 0), (1.4, 1), (2.6, .8)])),
+    (PRE, env(st(gl * db(-12)), [(0, 0), (.8, 0), (1.25, 1), (2.3, 1), (2.5, 0)])), (SPLIT, st(env(peak(croak(throat, 1.4, 12, 26), -14), [(0, 0), (.4, 1), (1.5, 1)]))))
+behind = mix(3.1, (SPLIT + .05, side(peak(rate(cut(kid, 5.36, 6.5), .86), -13), .7)), (SPLIT + .3, side(peak(rate(cut(hag, 2.0, 3.3), .7), -13), -.7)))     # 背後の遠くで、別の誰かたちも笑っている
+snd["chuckle"] = mix(3.5, (0, verb(near, IR_CAB, .15, .3)), (0, verb(behind, IR_HALL, 1.1, .4) * .8), (SPLIT, env(verb(near[n(SPLIT):], IR_HALL, .9, .3) - np.pad(near[n(SPLIT):], ((0, n(.3)), (0, 0))), [(0, 0), (.6, .55), (1.9, .55)])))   # 裂けた所から、狭いかごの中なのに広い場所の響きになる
+snd["chuckle"] = sat(peak(snd["chuckle"], -3), 1.5) * .8
 # 叫び：人の悲鳴を別々の遅さで重ね、獣の唸りと喉の震えを混ぜる
-beast = np.concatenate([rate(lion, .62), rate(lion, .5)]); trem = lambda x, f: x * (.62 + .38 * signal.sawtooth(2 * np.pi * (f + 3 * np.sin(np.arange(len(x)) / SR * 9)) * np.arange(len(x)) / SR, .3))
+beast = np.concatenate([rate(lion, .62), rate(lion, .5)])
 cry = lambda r, a=.3: rate(cut(girl, a, 2.7), r)
 snd["scream"] = verb(sat(mix(1.9, (0, env(trem(peak(cry(.50), -7), 31), [(0, .5), (.08, 1), (1.9, .9)])), (.02, env(peak(cry(.71, .4), -10), [(0, .2), (.25, 1), (1.9, 1)])), (0, env(trem(peak(rate(cut(man, .2, 2.4), .62), -8), 24), [(0, .6), (.1, 1), (1.9, 1)])), (0, env(peak(beast, -8), [(0, 1), (1.9, .7)])), (.1, env(peak(cry(1.06, .35), -19), [(0, 0), (.5, 1), (1.8, 1)]))), 2.6) * .62, IR_CAB, .22, .25)
 kick, knock, crack, squeal = load("ドアを蹴破る"), load("鉄のドアをノック1"), load("ガラスにひびが入る"), load("電車のブレーキ")

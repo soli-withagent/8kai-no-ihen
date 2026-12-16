@@ -192,7 +192,7 @@ function stepFx(t){
       if(e>=DARK[1]+.82&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; c.snap=false; A.setHush(1); endRun(false); }); } } }
   else if(fx==='turned'){ // 開・失敗（もう一つ）：乗り込んで動き出したあと、振り向いて笑い、怪異に変わる
     const v=visitor, K=TURN, dx=-Math.sin(SIDE), dz=-Math.cos(SIDE);   // dx,dz=自分から見た来訪者の方向
-    at(0,e,0,()=>{ A.vary('zap',3,{vol:2.4}); A.setHush(.25); }); at(1,e,.75,()=>A.play('neck',{pan:-.25,vol:.8})); at(2,e,K.smile-.1,()=>{ laugh=A.play('chuckle',{vol:.6}); });
+    at(0,e,0,()=>{ A.vary('zap',3,{vol:2.4}); A.setHush(.25); }); at(1,e,.75,()=>A.play('neck',{pan:-.25,vol:.8})); at(2,e,K.smile-.5,()=>{ laugh=A.play('chuckle',{vol:.85}); });
     at(3,e,K.split,()=>{ A.play('morph',{vol:.9}); A.vary('zap',3,{vol:2.4}); }); at(4,e,K.dark,()=>{ A.setHush(0); movingT=0; A.play('stop',{vol:.9}); shake=.6; A.play('rattle',{vol:.7}); }); at(5,e,K.lunge,()=>{ laugh?.stop(.03); voice=A.play('scream',{vol:1.2}); shake=1; });
     const look=ease(clamp((e-.1)/1.25,0,1)), lean=.2*ease(clamp((e-K.smile)/1.5,0,1)), s=e<K.split?.0015:e<K.lunge?.005:.02;
     const px=dx*lean, pz=CAMZ+dz*lean; camera.position.set(px+Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,pz); camera.rotation.set(lerp(pitch0,-.03,look)+Math.sin(t*52)*s,lerp(yaw0,SIDE,look)+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
