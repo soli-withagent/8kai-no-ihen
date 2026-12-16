@@ -11,7 +11,7 @@
 
 ## 音
 - **効果音ラボ**（https://soundeffect-lab.info/ ）: 足音・扉・悲鳴・衝撃・環境音など。切り出し・加工・重ね合わせて使用。素材としての再配布は禁止されています（`public/assets/audio/` の音を取り出して別の作品に使わないでください）
-- **Freesound（CC0）**: エレベーターの実録音。元ファイルは `tools/raw/`
+- **Freesound（CC0）**: エレベーターの実録音と笑い声。元ファイルは `tools/raw/`
   | ファイル（Freesound ID） | 元タイトル / 作者 | 使いどころ |
   |---|---|---|
   | `539574.mp3` | Elevator ding at Arenco Tower, Dubai / qd42 | 到着音 |
@@ -21,6 +21,7 @@
   | `825478.mp3` | Elevator Ride Interior / Filmscore | 発車・停止 |
   | `413341.mp3` | Elevator Interior in an old loft building / flood-mix | 走行音・かごの中・昇降路の物音 |
   | `209973.mp3` | Very old lift / jrosin | 発車・昇降路のきしみ |
+  | `511171.mp3` | Laugh - female / giordrix | 振り向いた来訪者の笑い声 |
 
 加工の手順は `tools/make_sounds.py`。
 

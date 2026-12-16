@@ -176,7 +176,7 @@ function footsteps(){ if(!visitor.group.visible||!['arriving','boarding','alight
 const DARK=[.9,1.22], TURN={body:1,smile:2.0,split:3.0,dark:3.55,lunge:3.95};   // 襲われるとき、明かりが消えている時間(秒)
 const eyeP=new THREE.Vector3(), SIDE=Math.atan2(-ABOARD.x,CAMZ-ABOARD.z);   // SIDE=乗り込んだ来訪者のいる向き
 function showCreature(pos,anim,speed){ creature.group.visible=true; creature.group.position.copy(pos); creature.group.rotation.set(0,0,0); creature.play(anim,.05,speed); creature.reach=creature.press=0;creature.jaw=.2;creature.twist=1; }
-let voice=null; function startFx(n){ fx=n;fxT=now();fxDone=false;cue=0; }
+let voice=null, laugh=null; function startFx(n){ fx=n;fxT=now();fxDone=false;cue=0; }
 let cue=0; const at=(i,e,t,fn)=>{ if(cue===i&&e>=t){ cue++; fn(); } };   // 演出の時刻に合わせて音を出す
 const morph=e=>{ const m=e<.5&&Math.sin(e*46)>(e*4-1.1); visitor.group.visible=m; creature.group.visible=!m; };   // 姿が明滅しながら入れ替わる
 function stepFx(t){
@@ -192,8 +192,8 @@ function stepFx(t){
       if(e>=DARK[1]+.82&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; c.snap=false; A.setHush(1); endRun(false); }); } } }
   else if(fx==='turned'){ // 開・失敗（もう一つ）：乗り込んで動き出したあと、振り向いて笑い、怪異に変わる
     const v=visitor, K=TURN, dx=-Math.sin(SIDE), dz=-Math.cos(SIDE);   // dx,dz=自分から見た来訪者の方向
-    at(0,e,0,()=>{ A.vary('zap',3,{vol:2.4}); A.setHush(.25); }); at(1,e,.75,()=>A.play('neck',{pan:-.25,vol:.8})); at(2,e,K.smile+.15,()=>A.play('chuckle',{pan:-.1,vol:.9}));
-    at(3,e,K.split,()=>{ A.play('morph',{vol:.9}); A.vary('zap',3,{vol:2.4}); }); at(4,e,K.dark,()=>{ A.setHush(0); movingT=0; A.play('stop',{vol:.9}); shake=.6; A.play('rattle',{vol:.7}); }); at(5,e,K.lunge,()=>{ voice=A.play('scream',{vol:1.2}); shake=1; });
+    at(0,e,0,()=>{ A.vary('zap',3,{vol:2.4}); A.setHush(.25); }); at(1,e,.75,()=>A.play('neck',{pan:-.25,vol:.8})); at(2,e,K.smile-.1,()=>{ laugh=A.play('chuckle',{vol:.6}); });
+    at(3,e,K.split,()=>{ A.play('morph',{vol:.9}); A.vary('zap',3,{vol:2.4}); }); at(4,e,K.dark,()=>{ A.setHush(0); movingT=0; A.play('stop',{vol:.9}); shake=.6; A.play('rattle',{vol:.7}); }); at(5,e,K.lunge,()=>{ laugh?.stop(.03); voice=A.play('scream',{vol:1.2}); shake=1; });
     const look=ease(clamp((e-.1)/1.25,0,1)), lean=.2*ease(clamp((e-K.smile)/1.5,0,1)), s=e<K.split?.0015:e<K.lunge?.005:.02;
     const px=dx*lean, pz=CAMZ+dz*lean; camera.position.set(px+Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,pz); camera.rotation.set(lerp(pitch0,-.03,look)+Math.sin(t*52)*s,lerp(yaw0,SIDE,look)+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
     if(e<K.dark){ const h=ease(clamp((e-.7)/.75,0,1)), b=ease(clamp((e-K.body)/1.05,0,1)), full=SIDE-Math.PI;   // 首が先に回り、体があとからついてくる

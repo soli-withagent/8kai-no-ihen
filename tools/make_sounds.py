@@ -130,10 +130,11 @@ def croak(src, d, f0, f1, g=.050):
 throat = rate(cut(man, .3, 2.2), .55)
 snd["rattle"] = verb(env(peak(croak(throat, 1.9, 30, 13), -8), [(0, 0), (.12, 1), (1.4, .9), (1.9, .2), (2.1, 0)]), IR_CAB, .3, .4)
 snd["morph"] = verb(mix(1.5, (0, peak(bone[:n(1.2)], -7)), (.05, peak(rate(bone, .58)[:n(1.3)], -7)), (.13, peak(ankle, -11)), (.44, peak(rate(ankle, .7), -10)), (0, env(peak(lp(worm, 2200)[:n(1.2)], -15), [(0, .2), (.5, 1), (1.2, 0)])), (.3, peak(blood[:n(.9)], -17)), (.25, env(peak(croak(throat, 1.0, 16, 24), -13), [(0, 0), (.4, 1), (1.2, 0)]))), IR_HALL, .22)
-# 首がゆっくり回る音と、喉の奥の「クッ、クッ、クッ」という笑い
+# 首がゆっくり回る音
 snd["neck"] = verb(mix(1.5, *[(at, fade(peak(lp(rate(cut(ankle, 0, .3), r), 3200), g), .001, .08)) for at, r, g in [(0, .75, -14), (.21, .9, -17), (.38, .68, -11), (.6, .85, -16), (.74, .62, -10)]]), IR_CAB, .3, .3)
-hah = lambda r, g: fade(peak(bp(rate(cut(girl, .5, .74), r), 260, 2400) * (.45 + .55 * np.abs(signal.sawtooth(2 * np.pi * 27 * np.arange(len(rate(cut(girl, .5, .74), r))) / SR))), g), .012, .16)
-snd["chuckle"] = verb(mix(2.3, *[(at, hah(r, g)) for at, r, g in [(0, .50, -15), (.27, .49, -13), (.52, .47, -12), (.79, .45, -12), (1.08, .42, -13), (1.42, .38, -15)]], (0, env(peak(croak(throat, 1.9, 22, 12), -21), [(0, 0), (.4, 1), (1.9, 0)]))), IR_CAB, .3, .4)
+# 本物の女性の笑い。笑うほど声が低く、遅くなっていく所を使い、後半だけ同じ声の低い影を重ねる
+lg = hp(cut(load("511171"), 11.74, 14.15), 150, 3); lv = np.sqrt(signal.sosfiltfilt(signal.butter(2, 3, "lowpass", fs=SR, output="sos"), lg ** 2).clip(1e-9)); lg = fade(rate(lg * np.minimum(4, (lv.max() / lv) ** .55), .95), .03, .3); lg = sat(rms(lg, -15), 1.4)   # 消え入る後半も聞こえるように持ち上げる
+snd["chuckle"] = verb(mix(2.6, (0, peak(lg, -5)), (.07, env(peak(rate(lg, .62)[:n(2.45)], -11), [(0, 0), (.9, 0), (1.5, 1), (2.45, 1)]))), IR_CAB, .16, .35)
 # 叫び：人の悲鳴を別々の遅さで重ね、獣の唸りと喉の震えを混ぜる
 beast = np.concatenate([rate(lion, .62), rate(lion, .5)]); trem = lambda x, f: x * (.62 + .38 * signal.sawtooth(2 * np.pi * (f + 3 * np.sin(np.arange(len(x)) / SR * 9)) * np.arange(len(x)) / SR, .3))
 cry = lambda r, a=.3: rate(cut(girl, a, 2.7), r)
