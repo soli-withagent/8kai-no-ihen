@@ -15,16 +15,19 @@ export function unlock(){
   cab=ctx.createGain(); cab.connect(master);
   // 廊下の音は、扉が閉まるほど小さく、こもる
   hall=ctx.createGain(); hallLP=ctx.createBiquadFilter(); hallLP.type='lowpass';hallLP.Q.value=.4; hall.connect(hallLP); hallLP.connect(master); hall.gain.value=.3;hallLP.frequency.value=300;
-  for(const [k,bus] of [['cabin',cab],['hall',hall],['run',cab]]){ if(!buf[k]) continue; const s=ctx.createBufferSource(),g=ctx.createGain(); s.buffer=buf[k];s.loop=true;[s.loopStart,s.loopEnd]=info.loops[k]; g.gain.value=0;s.connect(g);g.connect(bus);s.start(0,s.loopStart);loops[k]={s,g}; }
+  for(const [k,bus] of [['cabin',cab],['hall',hall],['run',cab],['dread',master]]){ if(!buf[k]) continue; const s=ctx.createBufferSource(),g=ctx.createGain(); s.buffer=buf[k];s.loop=true;[s.loopStart,s.loopEnd]=info.loops[k]; g.gain.value=0;s.connect(g);g.connect(bus);s.start(0,s.loopStart+Math.random()*(s.loopEnd-s.loopStart));loops[k]={s,g}; }
   document.addEventListener('visibilitychange',()=>document.hidden?ctx.suspend():ctx.resume());
 }
-let hallVol=.6; export const setMorning=v=>{ hallVol=v?.12:.6; };
+let hallVol=.75, dread=0, hush=1; export const setMorning=v=>{ hallVol=v?.12:.75; if(v) dread=0; };
+export const setDread=v=>{ dread=v; };   // 階が上がるほど低音が濃くなる（異変の有無とは無関係）
+export const setHush=v=>{ hush=v; };     // 叫びの直前に、環境音をすっと消す
 const to=(p,v,t=.06)=>p.setTargetAtTime(v,ctx.currentTime,t);
 // 毎フレーム呼ぶ：扉の開き・走行の速さ・廊下が外にあるか
 export function ambience(door,move,outside){ if(!ctx) return;
   to(hallLP.frequency,260*Math.pow(62,Math.min(1,door*1.15))); to(hall.gain,.34+.66*door);
-  if(loops.cabin) to(loops.cabin.g.gain,.62,.4); if(loops.hall) to(loops.hall.g.gain,outside?hallVol:0,.25);
-  if(loops.run){ to(loops.run.g.gain,Math.pow(move,1.3)*.8,.08); to(loops.run.s.playbackRate,.5+.5*move,.08); } }
+  if(loops.cabin) to(loops.cabin.g.gain,.7*hush,.1); if(loops.hall) to(loops.hall.g.gain,(outside?hallVol:0)*hush,.12);
+  if(loops.run){ to(loops.run.g.gain,Math.pow(move,1.3)*.85,.08); to(loops.run.s.playbackRate,.72+.28*move,.1); }
+  if(loops.dread) to(loops.dread.g.gain,dread*hush,hush<1?.05:1.2); }
 export function play(k,{vol=1,pan=0,rate=1,out=false,delay=0}={}){
   if(!ctx||!buf[k]) return null; const s=ctx.createBufferSource(),g=ctx.createGain(); s.buffer=buf[k];s.playbackRate.value=rate;g.gain.value=vol; s.connect(g); let o=g;
   if(pan&&ctx.createStereoPanner){ const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));g.connect(p);o=p; } o.connect(out?hall:cab); s.start(ctx.currentTime+delay);

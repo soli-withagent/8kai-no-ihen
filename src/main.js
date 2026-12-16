@@ -66,7 +66,8 @@ const faceLight=new THREE.PointLight(0xcfe0ff,0,1.9,1.4); scene.add(faceLight); 
 const selfLight=new THREE.PointLight(0xffecd4,.5,2.6,1.6); selfLight.layers.set(1); scene.add(selfLight);
 
 function setupPeople(p){
-  visitor=makeVisitor(p,w.envH); self=makeSelf(p,w.envC); creature=makeCreature(p,w.envH); selfExtra=makeCreature(p,w.envC); farMan=makeCreature(p,w.envH); farMan.eyes.forEach(e=>e.scale.multiplyScalar(1.25));
+  p.woman.renderer=renderer;
+  visitor=makeVisitor(p,w.envH); self=makeSelf(p,w.envC); creature=makeCreature(p,w.envH); selfExtra=makeCreature(p,w.envC); farMan=makeCreature(p,w.envH); farMan.eyes.forEach(e=>{ e.scale.multiplyScalar(1.3); e.material=e.material.clone(); e.material.emissiveIntensity=1.5; });   // 暗がりに目だけが浮かぶ
   for(const a of [visitor,self,creature,selfExtra,farMan]) scene.add(a.group);
   self.group.position.set(0,0,CAMZ); self.group.visible=true;
   selfExtra.setLayer(1); selfExtra.group.position.set(.5,0,.02); selfExtra.jaw=.25;
@@ -106,6 +107,7 @@ function look(dt){
 
 /* ============ ループ ============ */
 let fx=null,fxT=0,fxDone=false, door=0,doorV=0,doorTarget=0, level=1,levelT=1, moving=0,movingT=0, blinkOn=false,blinkT=0, shake=0, shaftY=0, mode='title', hallDim=1;
+let slide=null; const RIDE=2100;   // slide=扉の動き、RIDE=1階ぶんの走行時間(ミリ秒)
 let zapOn=false,zapT=0,dripT=0,dawn=0,dawnV=0;
 const clock=new THREE.Clock(); let acc=0,frames=0;
 const fl=(t,s)=>Math.sin(t*s)+Math.sin(t*s*1.73+1.3)+Math.sin(t*s*2.91+.7);
@@ -114,7 +116,8 @@ function animate(){
   if(needResize) resize();   // 大きさの変更は画面を消すので、必ず描画の直前に行う（後に行うと一瞬真っ黒になる）
   look(dt);
   // 扉（開き終わりで減速する動き）
-  door+=(doorTarget-door)*(1-Math.exp(-dt*(doorTarget?4.2:fx==='taken'?1.7:3.6))); if(Math.abs(doorTarget-door)<.002) door=doorTarget;
+  if(fx){ door+=(doorTarget-door)*(1-Math.exp(-dt*(doorTarget?4.2:fx==='taken'?1.7:3.6))); if(Math.abs(doorTarget-door)<.002) door=doorTarget; slide=null; }
+  else if(slide){ slide.t=Math.min(1,slide.t+dt/slide.d); const k=slide.t; door=lerp(slide.a,slide.b,k*k*k*(k*(k*6-15)+10)); if(k>=1) slide=null; }   // 重い扉：ゆっくり動き出し、静かに止まる
   const jolt=shake>0?(Math.random()-.5)*.016*shake:0; shake=Math.max(0,shake-dt*2.6);
   w.doorL.position.x=-.25-door*.505+jolt; w.doorR.position.x=.25+door*.505-jolt; w.doorL.position.z=w.doorR.position.z=-1.262+Math.abs(jolt)*.8;
   // 昇降路
@@ -124,7 +127,7 @@ function animate(){
   level+=(levelT-level)*(1-Math.exp(-dt*5)); let L=level, HL=hallDim;
   if(room.light==='flicker'){ const d=fl(t,9)>1.15||fl(t,23)>1.9; L*=d?.08:(.92+.08*Math.random()); }
   if(mode==='title'){ L*=fl(t,3.1)>2.05?.25:1; HL*=fl(t,2.3)>1.5?.1:.75; }
-  if(fx){ const e=t-fxT; if(fx==='attack') L*=fl(t,17)>.4?.2:1.1; if(fx==='blocked'){ L*=fl(t,15)>1.1?.4:1; HL*=e>1.72?0:fl(t,13)>.9?.35:1.25; } if(fx==='taken'){ L*=fl(t,14)>1.4?.5:1; HL*=e>.95?Math.max(.0,1-(e-.95)*1.2):(fl(t,16)>.8?.3:1.2); } }
+  if(fx){ const e=t-fxT; if(fx==='attack'){ const dk=(e>DARK1[0]&&e<DARK1[1])||(e>DARK2[0]&&e<DARK2[1]); if(dk){ L=0;HL=0; } else if(e<DARK1[0]){ L*=fl(t,15)>.9?.35:.8; HL*=fl(t,19)>.7?.25:1; } else if(e<DARK2[0]){ L*=.5*(fl(t,23)>1.6?.3:1); HL*=.12; } else { L*=fl(t,21)>.9?.25:.75; HL*=.05; } } if(fx==='blocked'){ L*=fl(t,15)>1.1?.4:1; HL*=e>1.72?0:fl(t,13)>.9?.35:1.25; } if(fx==='taken'){ L*=fl(t,14)>1.4?.5:1; HL*=e>.95?Math.max(.0,1-(e-.95)*1.2):(fl(t,16)>.8?.3:1.2); } }
   const red=room.light==='red'?.85:1; w.rect.intensity=4.6*L*red;w.spot.intensity=7*L*red;w.panelLight.material.emissiveIntensity=1.35*L;w.amb.intensity=.34*L;
   const op=clamp(door*1.6,0,1)*.75+.25, see=shaftY<-2?1:0; dawnV+=(dawn-dawnV)*(1-Math.exp(-dt*1.6)); const dw=dawnV*clamp(door,0,1); renderer.toneMappingExposure=.95+dw*.5; w.hall.intensity=(9+dw*26)*HL*op*see; w.hall2.intensity=(2.2+dw*24)*HL*see; w.hall3.intensity=(1.5+dw*70)*HL*see; w.lamps.forEach((l,i)=>l.m.color.setRGB(1.9*HL+.02,1.75*HL+.02,1.45*HL+.015)); w.exitMat.color.setScalar(.9); w.spill.intensity=(fx==='blocked'?(t-fxT>1.72?0:1.7):1.15*op)*L*see; w.spill.color.copy(w.rect.color); w.exitLight.intensity=.75*see;
   if(room.emgAlert&&t-blinkT>.42){ blinkOn=!blinkOn;blinkT=t;w.setPanel(room,blinkOn); }
@@ -135,12 +138,12 @@ function animate(){
   stepVisitor(t); stepFx(t,dt);
   if(self){ self.group.rotation.y=yaw+Math.PI; self.group.rotation.z=0; if(room.selfTilt){ self.group.rotation.z=room.selfTilt; }
     selfLight.position.set(-Math.sin(yaw)*.55,1.62,CAMZ-Math.cos(yaw)*.55); selfExtra.group.rotation.y=0; for(const a of [visitor,self,creature,selfExtra,farMan]) a.update(dt); footsteps(); }
-  faceLight.intensity=0; if(creature&&(fx==='attack'||fx==='blocked')&&creature.group.visible){ creature.at('Head',eyeP); faceLight.position.set(eyeP.x*.6,eyeP.y-.22,fx==='attack'?Math.min(eyeP.z+.5,.5):eyeP.z+.2); faceLight.intensity=fx==='attack'?.55:.09; }
+  faceLight.intensity=0; if(creature&&(fx==='attack'||fx==='blocked')&&creature.group.visible){ creature.at('Head',eyeP); faceLight.position.set(fx==='attack'?eyeP.x*.6:eyeP.x-.05,eyeP.y-(fx==='attack'?.22:.06),fx==='attack'?eyeP.z+.3:eyeP.z+.36); faceLight.intensity=fx==='attack'?(t-fxT>DARK2[1]?.34:0):.42*clamp((t-fxT-.5)*3,0,1)*(fl(t,18)>1?.35:1); }
   // カメラ（呼吸と走行の微振動）
   const vib=moving*.0016; let cx=0,cy=EYE+Math.sin(t*1.25)*.004+Math.sin(t*61)*vib,rz=Math.sin(t*.7)*.0016;
   if(mode==='title'){ camera.rotation.set(.01+Math.sin(t*.31)*.012,Math.sin(t*.23)*.03+(camera.aspect>1?.36:.17),0); /* 扉を右に寄せて題字の場所を空ける */ camera.position.set(0,EYE,CAMZ+.12); }
   else if(fx!=='attack'){ camera.position.set(cx+Math.sin(t*53)*vib,cy,CAMZ); camera.rotation.set(pitch+Math.sin(t*1.1)*.0022,yaw,rz+(shake>0?(Math.random()-.5)*.02*shake:0)); }
-  grade.uniforms.uT.value=t%10; const fear=fx==='attack'?1:fx?.35:0; grade.uniforms.uFear.value+=(fear-grade.uniforms.uFear.value)*(1-Math.exp(-dt*6));
+  grade.uniforms.uT.value=t%10; const fear=fx==='attack'?(t-fxT>DARK2[1]?.8:.35):fx?.35:0; grade.uniforms.uFear.value+=(fear-grade.uniforms.uFear.value)*(1-Math.exp(-dt*6));
   composer.render(dt);
   // 重い端末では解像度を自動で下げる
   acc+=raw;frames++; if(acc>2.5){ const fps=frames/acc; if(fps<26&&document.visibilityState==='visible'){ if(dpr>1){ dpr=Math.max(1,dpr-.25);needResize=true; } else bloom.enabled=false; } acc=0;frames=0; }
@@ -168,6 +171,7 @@ function footsteps(){ if(!visitor.group.visible||!['arriving','boarding','alight
   for(const n in feet){ visitor.at(n,footP); footMin=Math.min(footMin,footP.y); const f=feet[n]; if(footP.y>footMin+.05) f.up=true; else if(f.up&&footP.y<footMin+.022){ f.up=false; const inside=footP.z>-1.3; A.vary(inside?'carpet':'step',inside?4:6,{vol:inside?1.5:1.35,pan:panOf(footP),out:!inside}); } } }
 
 /* ============ 怪異の演出 ============ */
+const DARK1=[.95,1.32], DARK2=[1.86,2.12];   // 襲われるとき、明かりが消えている時間(秒)
 const eyeP=new THREE.Vector3();
 function showCreature(pos,anim,speed){ creature.group.visible=true; creature.group.position.copy(pos); creature.group.rotation.set(0,0,0); creature.play(anim,.05,speed); creature.reach=creature.press=0;creature.jaw=.2;creature.twist=1; }
 let voice=null; function startFx(n){ fx=n;fxT=now();fxDone=false;cue=0; }
@@ -175,16 +179,21 @@ let cue=0; const at=(i,e,t,fn)=>{ if(cue===i&&e>=t){ cue++; fn(); } };   // 演�
 const morph=e=>{ const m=e<.5&&Math.sin(e*46)>(e*4-1.1); visitor.group.visible=m; creature.group.visible=!m; };   // 姿が明滅しながら入れ替わる
 function stepFx(t){
   if(!fx||!creature) return; const e=t-fxT, c=creature, g=c.group;
-  if(fx==='attack'){ // 開・失敗：来訪者が怪異に変わって襲ってくる
-    at(0,e,0,()=>A.play('morph')); at(1,e,.36,()=>{ voice=A.play('scream',{vol:1.15}); });
-    morph(e); const p=clamp((e-.42)/.62,0,1),k=p*p*p; g.position.set(0,0,lerp(WAIT.z,.0,k)); c.jaw=clamp(e*1.4,0,1); c.reach=clamp((e-.35)*2.4,0,1);
-    c.at('Head',eyeP); g.position.y=(EYE-.03-(eyeP.y-g.position.y))*ease(p); g.position.x=-(eyeP.x-g.position.x)*ease(p);   // 顔がちょうど目線の高さに来るように合わせる
-    const q=clamp(e/.5,0,1),s=.012+p*.055; camera.position.set(Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,CAMZ+p*.05); camera.rotation.set(lerp(pitch0,0,ease(q))+Math.sin(t*52)*s,lerp(yaw0,0,ease(q))+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
-    if(p>=1&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; endRun(false); }); } }
+  if(fx==='attack'){ // 開・失敗：来訪者の首が折れて怪異に変わる → 暗転 → 戸口に立っている → 暗転 → 目の前
+    at(0,e,0,()=>{ A.play('morph',{out:true,vol:1.1}); A.setHush(.35); }); at(1,e,DARK1[0],()=>{ A.setHush(0); A.vary('zap',3,{vol:2.6}); A.play('rattle',{vol:.5,out:true,delay:.1}); }); at(2,e,DARK1[1],()=>A.vary('zap',3,{vol:2.2}));
+    at(3,e,DARK2[0],()=>A.vary('zap',3,{vol:2.6})); at(4,e,DARK2[1],()=>{ voice=A.play('scream',{vol:1.2}); shake=1; });
+    const s=e<.42?.004:e<DARK2[1]?.002:.02, q=clamp(e/.6,0,1); camera.position.set(Math.sin(t*71)*s*.5,EYE+Math.sin(t*63)*s*.5,CAMZ); camera.rotation.set(lerp(pitch0,0,ease(q))+Math.sin(t*52)*s,lerp(yaw0,0,ease(q))+Math.sin(t*43)*s,Math.sin(t*57)*s*.8);
+    c.reach=0; c.tilt=.34; c.nod=.06;
+    if(e<DARK1[0]){ morph(e); g.position.copy(WAIT); if(e>.1&&!c.snap){ c.snap=true; c.play('idle',.02,.5); } c.tilt=1.02*ease(clamp((e-.3)/.22,0,1)); c.jaw=.25*clamp(e-.4,0,1); c.twist=e<.75?2:.3; }
+    else if(e<DARK2[1]){ visitor.group.visible=false; g.visible=true; g.position.set(.06,0,-1.22); c.tilt=-.5; c.nod=.16; c.jaw=.45; c.twist=.25; }
+    else { const p=clamp((e-DARK2[1])/.16,0,1),k=1-(1-p)*(1-p), h=clamp((e-DARK2[1]-.16)/.62,0,1); if(c.cur!==c.act.rush) c.play('rush',.01,1.1);
+      c.reach=1; c.tilt=.2+.12*Math.sin(t*34); c.nod=.04; c.jaw=.5+1.0*Math.min(1,p*.6+h); c.twist=1.6;
+      g.position.set(0,0,lerp(-.75,.02,k)+h*.1); c.at('Head',eyeP); g.position.y=EYE-.075-(eyeP.y-g.position.y); g.position.x=-(eyeP.x-g.position.x); g.position.z+=lerp(-.5,CAMZ-.40+h*.055,k)-(eyeP.z);   // 顔がちょうど目の前で止まる
+      if(e>=DARK2[1]+.82&&!fxDone){ fxDone=true; voice?.stop(.02); A.play('over'); blackout(()=>{ c.group.visible=false; c.snap=false; A.setHush(1); endRun(false); }); } } }
   else if(fx==='blocked'){ // 閉・正解：迫ってくるが、閉まる扉に阻まれる
     at(0,e,0,()=>A.play('morph',{out:true,vol:1.3}));
-    morph(e); const p=clamp((e-.4)/.55,0,1); g.position.set(.235*p,0,lerp(WAIT.z,-1.6,p*p)); c.at('Head',eyeP); g.position.y=EYE-.02-(eyeP.y-g.position.y); c.jaw=clamp(e*1.5,0,1); c.press=ease(clamp((e-.5)*2.4,0,1));   // 右の窓に顔と手を押しつける
-    if(p>=1&&!fxDone){ fxDone=true; shake=1; A.play('bang0',{pan:.15}); A.play('nails',{pan:.2,delay:.42}); setTimeout(()=>{ if(fx==='blocked'){ shake=.8; A.play('bang1',{pan:.25}); } },210); }
+    morph(e); const p=clamp((e-.4)/.55,0,1); g.position.set(.235*p,0,lerp(WAIT.z,-1.71,p*p)); c.at('Head',eyeP); g.position.y=EYE-.02-(eyeP.y-g.position.y); c.jaw=clamp(e*1.5,0,1); c.press=ease(clamp((e-.5)*2.4,0,1));   // 右の窓に顔と手を押しつける
+    if(p>=1&&!fxDone){ fxDone=true; shake=1; A.play('bang0',{pan:.15}); A.play('nails',{pan:.2,delay:.42}); A.play('rattle',{pan:.3,out:true,vol:2.2,delay:.35}); setTimeout(()=>{ if(fx==='blocked'){ shake=.8; A.play('bang1',{pan:.25}); } },210); }
     if(e>2.05){ fx=null; g.visible=false; } }
   else if(fx==='taken'){ // 閉・失敗：後ろから現れた怪異に、来訪者が奥へ連れ去られる（右の窓越しに見える道筋を通る）
     const v=visitor.group, line=z=>.138*(.55-z);
@@ -200,7 +209,7 @@ function blackout(cb){ const f=$('flash'); f.style.transition='none'; f.style.op
 
 /* ============ 進行 ============ */
 const setButtons=on=>{ $('btnExit').disabled=$('btnStay').disabled=!on; document.body.classList.toggle('can-act',on); };
-const openDoors=()=>{ doorTarget=1; A.play('open',{vol:1.5}); }, closeDoors=(slow)=>{ doorTarget=0; A.play('close',{rate:slow?.72:1,vol:.75}); };
+const openDoors=()=>{ doorTarget=1; slide={a:door,b:1,t:0,d:1.55}; A.play('open',{vol:.9}); }, closeDoors=(slow)=>{ doorTarget=0; slide={a:door,b:0,t:0,d:1.75}; A.play('close',{rate:slow?1:1.18,vol:.9}); };
 let run=0; const after=(ms,fn)=>{ const r=run; setTimeout(()=>{ if(r===run) fn(); },ms); };   // やり直したら古い予約は無効
 function ready(){ if(state.playing&&!fx&&state.arrived){ state.locked=false; setButtons(true); } }
 function nextFloor(){
@@ -208,10 +217,10 @@ function nextFloor(){
   Object.assign(room,ROOM0); state.anomalyActive=Math.random()<RATE; state.anomaly=state.anomalyActive?ANOMALIES[Math.floor(Math.random()*ANOMALIES.length)]:null;
   if(forced!==undefined){ state.anomaly=forced;state.anomalyActive=!!forced;forced=undefined; }
   if(state.anomaly) Object.assign(room,state.anomaly.set);
-  movingT=1; levelT=.62; A.play('start',{vol:.42}); applyRoom(); hud();
-  after(1380,()=>A.play('stop',{vol:.5}));
-  after(1500,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); A.play('chime',{vol:.62});
-    after(420,()=>{ state.arrived=true; openDoors(); if(vis.phase==='aboard'){ visitor.setLook(null); go('alighting','walk',1.1); } else after(250,visitorArrive); }); });
+  movingT=1; levelT=.62; A.play('start',{vol:.7}); applyRoom(); hud(); A.setDread(.28+.5*state.floor/TARGET); if(state.floor) after(520,()=>A.vary('groan',3,{vol:.55+.4*state.floor/TARGET,pan:Math.random()*1.2-.6}));
+  after(RIDE-380,()=>A.play('stop',{vol:.75}));
+  after(RIDE,()=>{ movingT=0; panelFloor=floorName(state.floor); drawFloor(); levelT=1; hud(); A.play('chime',{vol:.8});
+    after(420,()=>{ state.arrived=true; openDoors(); if(vis.phase==='aboard'){ visitor.setLook(null); after(700,()=>go('alighting','walk',1.1)); } else after(850,visitorArrive); }); });
 }
 let forced;
 function judge(open){
@@ -219,9 +228,9 @@ function judge(open){
  
   const right=open!==state.anomalyActive;
   if(right){ state.floor++; const last=state.floor>=TARGET;
-    if(open){ go('boarding','walk',1.15); after(1450,()=>closeDoors()); after(2500,last?win:nextFloor); }
+    if(open){ go('boarding','walk',1.15); after(1450,()=>closeDoors()); after(3300,last?win:nextFloor); }
     else { closeDoors(); startFx('blocked'); after(2700,()=>{ visitorHide(); last?win():nextFloor(); }); } }
-  else if(open){ yaw0=Math.atan2(Math.sin(yaw),Math.cos(yaw)); pitch0=pitch; doorTarget=1; showCreature(WAIT,'rush',1.25); startFx('attack'); }
+  else if(open){ yaw0=Math.atan2(Math.sin(yaw),Math.cos(yaw)); pitch0=pitch; doorTarget=1; document.body.classList.add('seized'); creature.snap=false; showCreature(WAIT,'idle',.5); startFx('attack'); }
   else { closeDoors(true); showCreature(V(.04,-4.7),'rush',1.3); fxEnd=false; startFx('taken'); }
 }
 
@@ -229,19 +238,19 @@ function judge(open){
 let shareText='';
 function hud(){ $('deaths').hidden=!deaths; $('deathCount').textContent=deaths; }
 const stampTime=()=>{ const d=new Date(); return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日　${d.getHours()}時${String(d.getMinutes()).padStart(2,'0')}分`; };
-function showResult(kind,title,floor,text,total,hint,share){ state.playing=false; document.body.classList.remove('playing'); const o=$('overlay'); o.dataset.kind=kind; $('rTitle').textContent=kind==='clear'?'運行報告書':'事故報告書';
+function showResult(kind,title,floor,text,total,hint,share){ state.playing=false; document.body.classList.remove('playing','seized'); const o=$('overlay'); o.dataset.kind=kind; $('rTitle').textContent=kind==='clear'?'運行報告書':'事故報告書';
   $('ovTitle').innerHTML=title.replace(' ','<br>'); $('ovBig').textContent=floor; $('ovText').innerHTML=text; $('rTotal').textContent=total; $('rTime').textContent=stampTime(); $('ovHint').textContent=hint; shareText=share; o.hidden=false; o.classList.remove('stamped'); hud();
   setTimeout(()=>{ if(!o.hidden){ o.classList.add('stamped'); A.play('stamp'); } },kind==='clear'?700:950); }
 function endRun(lost){ deaths++; const r=floorName(state.floor), n=`ゲームオーバー　${deaths}回`;
   if(lost) showResult('lost','見殺し',r,'あなたが見捨てた誰かが、<wbr>闇へ連れ去られた',n,'救えなかった。スクショ＆「#8階の異変」でシェア',`『8階の異変』${r}で、住人を見殺しにしてしまった…。あなたは救える？ #8階の異変`);
   else showResult('caught','GAME OVER',r,'あなたは異変を見抜けず、<wbr>闇に連れ込まれた',n,'悔しい？スクショ＆「#8階の異変」でシェアして仲間を道連れに',`『8階の異変』${r}で異変に呑まれた…。あなたは何階まで上がれる？ #8階の異変`); }
 // 8階：扉が開くと、外は朝
-function win(){ state.locked=true; setButtons(false); Object.assign(room,ROOM0); applyRoom(); movingT=1; levelT=.62; A.play('start',{vol:.42}); hud();
-  after(1380,()=>A.play('stop',{vol:.5})); after(1500,()=>{ movingT=0; panelFloor='8F'; drawFloor(); levelT=1; A.play('chime',{vol:.62}); visitorHide(); dawn=1; A.setMorning(true); after(420,()=>{ openDoors(); A.play('clear',{out:true,vol:2.2}); }); });
-  after(4300,()=>{ const d=deaths; showResult('clear','CLEAR','8F','全8階を見抜いて<wbr>脱出成功！',d?`ゲームオーバー　${d}回でクリア`:'一度も失敗せずクリア','自慢していい記録。スクショ＆「#8階の異変」でシェアしよう',(d?`『8階の異変』ゲームオーバー${d}回で全8階クリア！`:'『8階の異変』失敗ゼロで全8階クリア！')+' あなたは何回で辿り着ける？ #8階の異変'); deaths=0; }); }
+function win(){ state.locked=true; setButtons(false); Object.assign(room,ROOM0); applyRoom(); movingT=1; levelT=.62; A.play('start',{vol:.7}); hud();
+  after(RIDE-380,()=>A.play('stop',{vol:.75})); after(RIDE,()=>{ movingT=0; panelFloor='8F'; drawFloor(); levelT=1; A.play('chime',{vol:.8}); visitorHide(); dawn=1; A.setMorning(true); after(420,()=>{ openDoors(); A.play('clear',{out:true,vol:2.2}); }); });
+  after(RIDE+3300,()=>{ const d=deaths; showResult('clear','CLEAR','8F','全8階を見抜いて<wbr>脱出成功！',d?`ゲームオーバー　${d}回でクリア`:'一度も失敗せずクリア','自慢していい記録。スクショ＆「#8階の異変」でシェアしよう',(d?`『8階の異変』ゲームオーバー${d}回で全8階クリア！`:'『8階の異変』失敗ゼロで全8階クリア！')+' あなたは何回で辿り着ける？ #8階の異変'); deaths=0; }); }
 function share(){ A.play('button'); const url=location.href; if(navigator.share){ navigator.share({title:'8階の異変',text:shareText,url}).catch(()=>{}); return; } open('https://twitter.com/intent/tweet?text='+encodeURIComponent(shareText)+'&url='+encodeURIComponent(url),'_blank','noopener'); }
-function title(){ mode='title'; w.notice.visible=false; doorTarget=door=.46; shaftY=-7; movingT=0; levelT=.8; Object.assign(room,ROOM0); state.floor=0;panelFloor='8F'; applyRoom(); w.drawSign('8F'); if(creature){ showCreature(V(.02,-4.3),'idle',.7); creature.jaw=.55;creature.twist=.4; } }
-function begin(){ run++; A.unlock(); mode='play'; w.notice.visible=true; fx=null; dawn=0; A.setMorning(false); state.playing=true; document.body.classList.add('playing'); yaw=pitch=yawV=pitchV=0; door=doorTarget=0; shaftY=0; state.floor=0; panelFloor='B1'; visitorHide(); creature.group.visible=false; nextFloor(); }
+function title(){ mode='title'; w.notice.visible=false; doorTarget=door=.46; slide=null; shaftY=-7; movingT=0; levelT=.8; Object.assign(room,ROOM0); state.floor=0;panelFloor='8F'; applyRoom(); w.drawSign('8F'); if(creature){ showCreature(V(.02,-4.3),'idle',.4); creature.jaw=.55;creature.twist=.4; } }
+function begin(){ run++; A.unlock(); mode='play'; w.notice.visible=true; fx=null; dawn=0; A.setMorning(false); state.playing=true; document.body.classList.add('playing'); yaw=pitch=yawV=pitchV=0; door=doorTarget=0; slide=null; A.setHush(1); shaftY=0; state.floor=0; panelFloor='B1'; visitorHide(); creature.group.visible=false; nextFloor(); }
 $('btnStart').onclick=()=>{ deaths=0; $('startScreen').hidden=true; A.unlock(); A.play('button'); begin(); };
 $('btnRetry').onclick=()=>{ $('overlay').hidden=true; A.play('button'); begin(); };
 $('btnShare').onclick=share; $('btnExit').onclick=()=>judge(true); $('btnStay').onclick=()=>judge(false);

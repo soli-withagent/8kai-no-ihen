@@ -14,49 +14,56 @@ RAW = ROOT / "tools/raw"                       # Freesound の元録音（CC0）
 OUT = ROOT / "public/assets/audio"
 rng = np.random.default_rng(8)
 
-def load(name):
+def load(name, ch=1):
     p = RAW / f"{name}.mp3"
     if not p.exists():
         p = Path(sorted(glob.glob(str(LAB / "*" / f"{name}.mp3")))[0])
-    b = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(b, np.float32).astype(np.float64)
+    b = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-ac", str(ch), "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(b, np.float32).astype(np.float64); return x if ch == 1 else x.reshape(-1, 2)
 
+# 1次元＝モノラル、(標本, 2)＝ステレオ。どの関数も両方を受け取れる
 n = lambda s: int(round(s * SR))
 db = lambda v: 10 ** (v / 20)
+col = lambda g, x: g if x.ndim == 1 else g[:, None]
+st = lambda x: x if x.ndim == 2 else np.stack([x, x], 1)
+each = lambda x, f: f(x) if x.ndim == 1 else np.stack([f(x[:, c]) for c in range(2)], 1)
 def cut(x, a, b=None): return x[n(a): None if b is None else n(b)].copy()
-def flt(x, kind, f, order=2): return signal.sosfilt(signal.butter(order, f, kind, fs=SR, output="sos"), x)
+def flt(x, kind, f, order=2): return signal.sosfilt(signal.butter(order, f, kind, fs=SR, output="sos"), x, axis=0)
 hp = lambda x, f, o=2: flt(x, "highpass", f, o)
 lp = lambda x, f, o=2: flt(x, "lowpass", f, o)
 bp = lambda x, a, b, o=2: flt(x, "bandpass", [a, b], o)
 def fade(x, i=.004, o=.03):
-    x = x.copy(); i, o = min(n(i), len(x)), min(n(o), len(x))
-    if i: x[:i] *= np.linspace(0, 1, i)
-    if o: x[-o:] *= np.linspace(1, 0, o) ** 1.5
-    return x
-def rate(x, r): return np.interp(np.arange(0, len(x) - 1, r), np.arange(len(x)), x)       # 速さと高さを一緒に変える
-def glide(x, r0, r1):                                                                       # 途中で高さが変わる
-    m = int(len(x) / ((r0 + r1) / 2)); pos = np.cumsum(np.linspace(r0, r1, m)); pos = pos[pos < len(x) - 1]; return np.interp(pos, np.arange(len(x)), x)
+    g = np.ones(len(x)); i, o = min(n(i), len(x)), min(n(o), len(x))
+    if i: g[:i] *= np.linspace(0, 1, i)
+    if o: g[-o:] *= np.linspace(1, 0, o) ** 1.5
+    return x * col(g, x)
+def rate(x, r): return each(x, lambda y: np.interp(np.arange(0, len(y) - 1, r), np.arange(len(y)), y))       # 速さと高さを一緒に変える
+def glide(x, r0, r1):                                                                                          # 途中で高さが変わる
+    m = int(len(x) / ((r0 + r1) / 2)); pos = np.cumsum(np.linspace(r0, r1, m)); pos = pos[pos < len(x) - 1]; return each(x, lambda y: np.interp(pos, np.arange(len(y)), y))
 def peak(x, d): return x * (db(d) / (np.abs(x).max() + 1e-9))
 def rms(x, d): return x * (db(d) / (np.sqrt(np.mean(x ** 2)) + 1e-9))
 def sat(x, g): return np.tanh(x * g) / np.tanh(g)
-def env(x, pts): t, v = zip(*pts); return x * np.interp(np.arange(len(x)) / SR, t, v)
+def env(x, pts): t, v = zip(*pts); return x * col(np.interp(np.arange(len(x)) / SR, t, v), x)
 def mix(length, *parts):
-    y = np.zeros(n(length))
+    two = any(x.ndim == 2 for _, x in parts); y = np.zeros((n(length), 2) if two else n(length))
     for at, x in parts:
-        a = n(at); m = min(len(x), len(y) - a)
+        x = st(x) if two else x; a = n(at); m = min(len(x), len(y) - a)
         if m > 0: y[a:a + m] += x[:m]
     return y
-def tone(f, d, a=.003, k=8): t = np.arange(n(d)) / SR; return np.sin(2 * np.pi * f * t) * np.exp(-k * t) * np.minimum(1, t / a)
-def noise(d): return rng.standard_normal(n(d))
-def ir(dur, decay, lo, hi, pre=.0):
-    t = np.arange(n(dur)) / SR; h = bp(noise(dur), lo, hi) * np.exp(-decay * t); h = np.concatenate([np.zeros(n(pre)), h]); return h / np.sqrt(np.sum(h ** 2))
-IR_CAB = ir(.45, 13, 180, 6000)                # かご：短く金属的
-IR_HALL = ir(2.2, 3.1, 120, 4200, .012)        # 廊下：長く暗い
-def verb(x, h, wet, tail=None): y = signal.fftconvolve(x, h)[:len(x) + (len(h) if tail is None else n(tail))]; y *= wet; y[:len(x)] += x; return y
+def noise(d, ch=1): return rng.standard_normal(n(d) if ch == 1 else (n(d), 2))
+def ir(dur, decay, lo, hi, pre=.0, early=()):
+    """残響。左右で違う響きにして広がりを出す。early＝壁からの最初の跳ね返り(秒, 強さ)"""
+    t = np.arange(n(dur)) / SR; h = bp(noise(dur, 2), lo, hi) * np.exp(-decay * t)[:, None]; h /= np.sqrt(np.sum(h ** 2, 0))
+    for i, (at, g) in enumerate(early): h[n(at), i % 2] += g; h[n(at * 1.13), 1 - i % 2] += g * .7
+    return np.concatenate([np.zeros((n(pre), 2)), h])
+IR_CAB = ir(.38, 15, 160, 5200, 0, [(.0047, .5), (.0081, .42), (.0113, .34), (.0154, .26)])     # かご：金属の小さな箱
+IR_HALL = ir(2.6, 2.7, 110, 3600, .014, [(.011, .3), (.023, .26), (.041, .2), (.067, .14)])      # 廊下：長く暗い
+def verb(x, h, wet, tail=None):
+    x = st(x); y = np.stack([signal.fftconvolve(x[:, c], h[:, c]) for c in range(2)], 1)[:len(x) + (len(h) if tail is None else n(tail))] * wet; y[:len(x)] += x; return y
 
 def loop(x, length, xf=.6):
     """前後を重ねて、継ぎ目の分からない繰り返し用にする"""
-    L, F = n(length), n(xf); y = x[:L].copy(); t = np.linspace(0, 1, F); y[:F] = x[:F] * np.sqrt(t) + x[L:L + F] * np.sqrt(1 - t); return y
+    L, F = n(length), n(xf); y = x[:L].copy(); t = np.linspace(0, 1, F); y[:F] = x[:F] * col(np.sqrt(t), x) + x[L:L + F] * col(np.sqrt(1 - t), x); return y
 def steady(x, length, hop=.25):
     """その中で一番むらのない区間を探す（異変のない階で変な音を鳴らさないため）"""
     h = n(.05); e = np.array([np.sqrt(np.mean(x[i:i + h] ** 2)) for i in range(0, len(x) - h, h)]); w = int(length / .05); best, at = 9e9, 0
@@ -65,30 +72,43 @@ def steady(x, length, hop=.25):
         if v < best: best, at = v, i * .05
     print(f"   むらの少ない区間 {at:.2f}s〜 (ばらつき {best:.1f}dB)"); return cut(x, at, at + length)
 
+def tame(x, over=1.6):
+    """飛び出した音（遠くの足音など）を周りの大きさにならす"""
+    m = np.abs(x).max(1) if x.ndim == 2 else np.abs(x); e = np.sqrt(signal.sosfiltfilt(signal.butter(2, 12, "lowpass", fs=SR, output="sos"), m ** 2).clip(1e-12)); r = np.median(e) * over; return x * col(np.minimum(1, r / e), x)
+
 snd = {}
-# ---------- 流れ続ける音 ----------
+# ---------- 流れ続ける音（どの階でも同じ。異変の手がかりにはならない） ----------
+loft = load("413341", 2)                       # 古い建物のエレベーターのかご内（モーターの唸りと昇降路の響き）
 t = np.arange(n(9)) / SR
-mains = sum(a * np.sin(2 * np.pi * f * t + p) for f, a, p in [(100, 1, 0), (200, .5, 1), (300, .32, 2), (400, .14, 0), (600, .1, 1), (800, .05, 2)])   # 蛍光灯（50Hz地域）
-air = lp(noise(9), 420) * 1.0 + bp(noise(9), 500, 2600, 1) * .10
-snd["cabin"] = (rms(loop(rms(air, -30) + rms(mains, -43), 8), -33), "loop")
-u = load("地下通路"); hall = steady(hp(u, 45), 12.8)
+mains = sum(a * np.sin(2 * np.pi * f * t + p) for f, a, p in [(100, 1, 0), (200, .5, 1), (300, .32, 2), (400, .14, 0), (600, .1, 1), (800, .05, 2)])   # 蛍光灯
+still = hp(cut(loft, 28.9, 34.3), 50)          # 止まっているときのかごの中
+snd["cabin"] = (rms(loop(rms(still, -30) + st(rms(mains, -45))[:len(still)], 4.7), -33), "loop")
+u = load("地下通路", 2); hall = tame(steady(hp(u, 45), 15.8), 1.25)
 th = np.arange(len(hall)) / SR; hm = sum(a * np.sin(2 * np.pi * f * th) for f, a in [(100, 1), (200, .6), (300, .4), (500, .12)])
-snd["hall"] = (rms(loop(rms(lp(hall, 2600), -30) + rms(hm, -41) + rms(lp(noise(12.8), 160), -33), 12), -30), "loop")
-lift = steady(cut(load("hum"), 2.5), 6.8); mono = steady(load("モノレール走行中"), 6.8)
-tr = np.arange(n(6.8)) / SR; whine = sum(a * np.sin(2 * np.pi * f * tr + .5 * np.sin(2 * np.pi * 5.1 * tr)) for f, a in [(148, 1), (296, .6), (444, .25), (740, .12)])
-snd["run"] = (rms(loop(rms(hp(lift, 60), -24) + rms(bp(mono, 70, 900), -26) + rms(whine, -31), 6), -22), "loop")
-# ---------- エレベーター ----------
-sw, iron, shut = load("スイッチを押す"), load("鉄の扉を閉める"), load("重いパンチ1")
-clunk = lambda f, g: peak(lp(hp(cut(iron, .28, .75), 50), f), g)
-snd["start"] = verb(mix(.8, (0, peak(lp(sw, 1800), -9)), (.05, fade(clunk(500, -7), .002, .2))), IR_CAB, .35)
-snd["stop"] = verb(mix(1.0, (0, fade(clunk(420, -6), .002, .25)), (.16, fade(peak(lp(cut(shut, .08, .5), 160), -12), .004, .25)), (.2, peak(lp(sw, 1200), -18))), IR_CAB, .35)
-rec, train, slide = hp(load("door"), 110), load("電車のドアが開く1"), load("自動ドアが開く")
-roll = rate(cut(rec, .9, 2.6), 1.35)
-snd["open"] = verb(mix(1.9, (0, fade(peak(lp(sw, 1500), -14))), (.03, env(peak(roll, -10), [(0, 0), (.12, 1), (.7, .8), (1.2, 0)])), (.04, env(peak(lp(hp(train, 90), 2600), -13), [(0, 1), (.8, .5), (1.2, 0)])), (.1, peak(lp(slide, 2400), -19)), (.86, fade(clunk(700, -13), .003, .2))), IR_CAB, .4)
-snd["close"] = verb(mix(2.1, (0, env(peak(roll[::-1], -10), [(0, 0), (.1, .7), (.9, 1), (1.12, 0)])), (.05, env(peak(lp(hp(train[::-1], 90), 2200), -15), [(0, .3), (.9, 1), (1.1, 0)])), (1.08, fade(clunk(900, -5), .002, .25)), (1.1, peak(cut(load("ドアを閉める2"), 0, .4), -12)), (1.13, peak(lp(sw, 2200), -15))), IR_CAB, .45)
-bell = load("ding"); bell = hp(bell, 300)
-snd["chime"] = verb(fade(peak(bell, -11), .002, .4), IR_CAB, .25, .4)
-snd["button"] = verb(mix(.35, (0, peak(hp(sw, 120), -10)), (.012, peak(tone(1318, .16, .002, 22) + .3 * tone(2637, .16, .002, 34), -15))), IR_CAB, .2)
+draft = cut(load("風が吹く3", 2), 2, 17.8)        # 廊下の奥から来るすきま風
+snd["hall"] = (rms(loop(rms(lp(hall, 2600), -30) + st(rms(hm, -44)) + rms(bp(draft, 90, 900), -33), 15), -30), "loop")
+snd["run"] = (rms(loop(tame(hp(steady(cut(loft, 3, 14), 7.8), 45), 2), 7), -22), "loop")
+# 地の底から響くような低音。風と金属のきしみを極端に遅くしたもの
+wind, brake, fear = load("風が吹く3", 2), load("電車のブレーキ", 2), load("恐怖", 2)
+low = lp(rate(wind, .33), 260)[:n(25)]; moan = lp(rate(hp(cut(brake, .5, 3.6), 300), .125), 420)[:n(25)]; breath = bp(rate(cut(fear, 1, 12), .5), 70, 700)[:n(25)]
+th = np.arange(n(25)) / SR; sub = np.stack([np.sin(2 * np.pi * 41.2 * th) + .8 * np.sin(2 * np.pi * 43.65 * th + .4), np.sin(2 * np.pi * 41.2 * th + .9) + .8 * np.sin(2 * np.pi * 43.65 * th)], 1) * (.7 + .3 * np.sin(2 * np.pi * th / 12))[:, None]
+snd["dread"] = (rms(loop(mix(25, (0, rms(low, -24)), (0, rms(moan, -29)), (0, rms(breath, -27)), (0, rms(sub, -27))), 24, 1), -26), "loop")
+# ---------- エレベーター（実際の録音） ----------
+door, hotel, old = load("637512", 2), load("825478"), load("209973", 2)
+snd["open"] = verb(fade(peak(hp(cut(door, 5.38, 7.35), 55), -4), .01, .35), IR_CAB, .16, .25)
+snd["close"] = verb(fade(peak(hp(cut(door, 11.4, 13.95), 55), -3), .02, .3), IR_CAB, .16, .25)
+snd["start"] = verb(mix(1.2, (0, fade(peak(hp(cut(hotel, 5.85, 6.6), 45), -7), .006, .3)), (.1, fade(peak(lp(cut(old, 1.6, 2.6, ), 600), -16), .2, .4))), IR_CAB, .2, .25)
+snd["stop"] = verb(fade(peak(hp(cut(hotel, 18.2, 19.5), 45), -5), .02, .5), IR_CAB, .2, .25)
+snd["chime"] = verb(fade(peak(hp(cut(load("539574"), .03, 2.34), 250), -8), .001, .5), IR_CAB, .14, .25)
+tap, heavy = load("849131"), load("719432")
+snd["button"] = verb(mix(.62, (0, fade(peak(hp(cut(tap, 1.865, 2.36), 160), -7), .002, .1)), (.0, fade(peak(hp(cut(heavy, .36, .6), 110), -11), .003, .1))), IR_CAB, .22, .25)
+# 走っている間に、昇降路のどこかで鳴る音（階を見定めている間には鳴らさない）
+far = lambda x, w=.6: verb(lp(x, 1500), IR_HALL, w, 1.6)
+snd["groan0"] = far(env(rate(cut(old, 1.6, 4.2), .8), [(0, 0), (.5, .7), (2.2, 1), (3.2, 0)]))
+snd["groan1"] = far(fade(rate(hp(cut(brake, .7, 2.2), 250), .3), .6, 1.6)[:n(3.2)])
+snd["groan2"] = far(mix(2.6, (0, fade(rate(hp(cut(loft, 76.05, 76.5), 80), .55), .002, .3)), (.62, fade(rate(hp(cut(loft, 76.05, 76.5), 80), .5), .002, .3) * .6), (1.45, fade(rate(hp(cut(loft, 76.05, 76.5), 80), .6), .002, .3) * .85)))
+for k, v in [("groan0", -12), ("groan1", -14), ("groan2", -10)]: snd[k] = peak(snd[k], v)
+iron, shut, sw = load("鉄の扉を閉める"), load("重いパンチ1"), load("スイッチを押す")
 # ---------- 足音 ----------
 def steps(name, count, length, pre=.012, thr=.3):
     x = load(name); h = 220; e = np.array([np.sqrt(np.mean(x[i:i + h] ** 2)) for i in range(0, len(x) - h, h)]); pk, _ = signal.find_peaks(e, height=e.max() * thr, distance=60); r = []
@@ -99,24 +119,33 @@ def steps(name, count, length, pre=.012, thr=.3):
 for i, s in enumerate(steps("学校の廊下を歩く", 6, .34)): snd[f"step{i}"] = verb(fade(peak(hp(s, 90), -9), .002, .1), IR_HALL, .22, .9)
 for i, s in enumerate(steps("じゅうたんの上を歩く", 4, .34)): snd[f"carpet{i}"] = verb(fade(peak(lp(hp(s, 60, 3), 1500), -13), .004, .12), IR_CAB, .2)
 # ---------- 怪異 ----------
-bone, ankle, worm = load("骨を折る"), load("足首がグキッ"), load("うごめく触手")
-girl, man, vio, vio1 = load("黄色い悲鳴"), load("男性の悲鳴"), load("バイオリン恐怖音3"), load("バイオリン恐怖音1")
-suck = rate(girl, .62)[::-1]
-snd["morph"] = verb(mix(1.0, (0, peak(bone[:n(.9)], -7)), (.04, peak(rate(bone, .62)[:n(.9)], -7)), (.12, peak(ankle, -11)), (.0, env(peak(lp(worm, 2500)[:n(.9)], -15), [(0, .2), (.5, 1), (.9, 0)])), (0, env(peak(suck[:n(.46)], -13), [(0, 0), (.44, 1), (.46, 0)]))), IR_HALL, .25)
-roar = lambda r: sat(rate(cut(girl, .3, 2.2), r), 3)
-snd["scream"] = verb(mix(1.5, (0, env(peak(roar(.52), -6), [(0, .3), (.12, 1), (1.5, 1)])), (0, env(peak(roar(.40), -9), [(0, .3), (.15, 1), (1.5, 1)])), (0, peak(rate(cut(man, .2, 1.6), .72), -13)), (0, env(peak(cut(girl, .35, 1.8), -15), [(0, .2), (.3, 1), (1.5, 1)])), (0, peak(cut(vio, .75, 2.2), -13)), (0, env(peak(lp(load("重力魔法1"), 220), -9), [(0, 0), (.6, 1), (1.4, 1)]))), IR_CAB, .3)
+bone, ankle, worm, blood = load("骨を折る"), load("足首がグキッ"), load("うごめく触手"), load("血がたれる1")
+girl, man, lion, gob, drown = load("黄色い悲鳴"), load("男性の悲鳴"), load("ライオンの鳴き声3"), load("ゴブリンの鳴き声3"), load("水中で溺れる")
+def croak(src, d, f0, f1, g=.050):
+    """喉を締めて「あ゛、あ゛、あ゛…」と鳴らす声。声の録音を細かな粒に切り、不規則な間隔で並べる"""
+    y = np.zeros(n(d + .2)); at = 0.0; G = n(g); w = np.exp(-np.arange(G) / SR * 70) * np.minimum(1, np.arange(G) / n(.0012)); span = len(src) - G - 1
+    while at < d:
+        p = at / d; i = int(span * (.25 + .45 * p + .02 * rng.random())); y[n(at):n(at) + G] += src[i:i + G] / (np.abs(src[i:i + G]).max() + 1e-6) * w * (.55 + .45 * rng.random()); at += (1 / (f0 + (f1 - f0) * p)) * (1 + .5 * (rng.random() - .5)) * (2.2 if rng.random() < .05 else 1)
+    v = sum(bp(y, f * .86, f * 1.16, 1) * a for f, a in [(310, 1), (720, 1.1), (1250, .8), (2600, .45), (3500, .25)]); return sat(peak(v, 0), 1.6)
+throat = rate(cut(man, .3, 2.2), .55)
+snd["rattle"] = verb(env(peak(croak(throat, 1.9, 30, 13), -8), [(0, 0), (.12, 1), (1.4, .9), (1.9, .2), (2.1, 0)]), IR_CAB, .3, .4)
+snd["morph"] = verb(mix(1.5, (0, peak(bone[:n(1.2)], -7)), (.05, peak(rate(bone, .58)[:n(1.3)], -7)), (.13, peak(ankle, -11)), (.44, peak(rate(ankle, .7), -10)), (0, env(peak(lp(worm, 2200)[:n(1.2)], -15), [(0, .2), (.5, 1), (1.2, 0)])), (.3, peak(blood[:n(.9)], -17)), (.25, env(peak(croak(throat, 1.0, 16, 24), -13), [(0, 0), (.4, 1), (1.2, 0)]))), IR_HALL, .22)
+# 叫び：人の悲鳴を別々の遅さで重ね、獣の唸りと喉の震えを混ぜる
+beast = np.concatenate([rate(lion, .62), rate(lion, .5)]); trem = lambda x, f: x * (.62 + .38 * signal.sawtooth(2 * np.pi * (f + 3 * np.sin(np.arange(len(x)) / SR * 9)) * np.arange(len(x)) / SR, .3))
+cry = lambda r, a=.3: rate(cut(girl, a, 2.7), r)
+snd["scream"] = verb(sat(mix(1.9, (0, env(trem(peak(cry(.50), -7), 31), [(0, .5), (.08, 1), (1.9, .9)])), (.02, env(peak(cry(.71, .4), -10), [(0, .2), (.25, 1), (1.9, 1)])), (0, env(trem(peak(rate(cut(man, .2, 2.4), .62), -8), 24), [(0, .6), (.1, 1), (1.9, 1)])), (0, env(peak(beast, -8), [(0, 1), (1.9, .7)])), (.1, env(peak(cry(1.06, .35), -19), [(0, 0), (.5, 1), (1.8, 1)]))), 2.6) * .62, IR_CAB, .22, .25)
 kick, knock, crack, squeal = load("ドアを蹴破る"), load("鉄のドアをノック1"), load("ガラスにひびが入る"), load("電車のブレーキ")
 def bang(r, g): return mix(.8, (0, peak(rate(hp(kick, 45), r), g)), (.0, peak(rate(hp(knock, 70), r * .8), g - 6)), (.01, peak(lp(crack, 9000), g - 17)), (.02, fade(peak(lp(shut, 200), g - 2), .002, .3)))
 snd["bang0"] = verb(bang(.92, -3), IR_CAB, .4); snd["bang1"] = verb(bang(1.06, -7), IR_CAB, .4)
 snd["nails"] = verb(env(peak(glide(hp(cut(squeal, .6, 1.9), 1500), .78, .62), -20), [(0, 0), (.15, 1), (.9, .7), (1.8, 0)]), IR_CAB, .4)
 run = load("学校の廊下を走る")
-far = lambda x: lp(x, 1500) * 1.0
 v1 = rate(cut(girl, .35, 2.6), .93); seg = np.array_split(v1, 12); v1 = np.concatenate([lp(s, f) for s, f in zip(seg, np.geomspace(5200, 420, 12))])
-snd["taken"] = verb(mix(2.6, (0, fade(peak(lp(shut, 900), -5), .002, .3)), (0, peak(bone[:n(.5)], -14)), (.03, env(peak(v1, -7), [(0, 1), (.5, .8), (1.5, .3), (2.3, 0)])), (.12, env(peak(hp(run, 90)[:n(1.6)], -13), [(0, 1), (1.5, .2), (1.6, 0)])), (.1, env(peak(lp(rate(worm, .7), 900)[:n(1.6)], -15), [(0, 1), (1.6, 0)]))), IR_HALL, .55, 1.8)
-snd["rush"] = verb(env(peak(mix(1.0, (0, rate(hp(run, 80), .8)[:n(1)]), (0, peak(rate(cut(girl, .4, 1.4), .45), -12))), -9), [(0, .2), (.9, 1), (1, 0)]), IR_HALL, .5, .9)
+drag = lp(hp(load("じゅうたんの上を歩く"), 80), 900)
+snd["taken"] = verb(mix(2.8, (0, fade(peak(lp(shut, 900), -5), .002, .3)), (0, peak(bone[:n(.5)], -12)), (.03, env(peak(v1, -7), [(0, 1), (.5, .8), (1.5, .3), (2.3, 0)])), (.1, env(peak(beast, -13), [(0, 1), (1.2, .4), (2, 0)])), (.12, env(peak(hp(run, 90)[:n(1.6)], -14), [(0, 1), (1.5, .2), (1.6, 0)])), (.1, env(peak(lp(rate(worm, .7), 900)[:n(1.6)], -15), [(0, 1), (1.6, 0)]))), IR_HALL, .55, 1.8)
+snd["rush"] = verb(env(peak(mix(1.0, (0, rate(hp(run, 80), .8)[:n(1)]), (0, peak(croak(throat, .95, 14, 34), -9))), -8), [(0, .2), (.9, 1), (1, 0)]), IR_HALL, .5, .9)
 # ---------- 結末 ----------
-h3, curse = load("文字表示の衝撃音3"), load("呪いの旋律")
-snd["over"] = verb(mix(4.4, (0, peak(h3, -4)), (0, peak(rate(h3, .6), -9)), (.35, env(peak(rate(curse, .5), -15), [(0, 0), (.8, 1), (3.5, 0)]))), IR_HALL, .35, 1.2)
+h3 = load("文字表示の衝撃音3")
+snd["over"] = verb(mix(5.0, (0, peak(lp(rate(h3, .6), 1400), -5)), (0, peak(lp(shut, 260), -5)), (.12, env(peak(rate(cut(brake, .6, 3.4), .2), -17)[:n(4.4)], [(0, 0), (.9, 1), (4.2, 0)])), (1.25, peak(croak(throat, 1.5, 17, 8), -19))), IR_HALL, .4, 1.2)
 morning = load("スズメが鳴く朝"); m = hp(cut(morning, 0, 9.5), 180)      # 8階：扉が開くと、外は朝
 snd["clear"] = env(peak(m, -7), [(0, 0), (1.6, 1), (6.5, .9), (9.5, 0)])
 snd["stamp"] = verb(mix(.5, (0, fade(peak(lp(shut, 700), -8), .001, .25)), (0, peak(lp(sw, 3000), -13))), IR_CAB, .25)
@@ -132,6 +161,6 @@ for k, v in snd.items():
     lp_ = isinstance(v, tuple); x = v[0] if lp_ else fade(v, .001, .05)
     if lp_: L = len(x); x = np.concatenate([x[-n(.2):], x, x[:n(.2)]]); info[k] = [round(.2, 4), round(.2 + L / SR, 4)]   # 圧縮で端が欠けても途切れないよう、前後を余分に書き出す
     if np.abs(x).max() > .97: x = peak(x, -.3)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-codec:a", "libmp3lame", "-b:a", "96k" if not lp_ else "112k", str(OUT / f"{k}.mp3")], input=x.astype(np.float32).tobytes(), check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", str(x.ndim), "-i", "-", "-codec:a", "libmp3lame", "-b:a", "128k" if x.ndim == 2 else "96k", str(OUT / f"{k}.mp3")], input=x.astype(np.float32).tobytes(), check=True)
     print(f"{k:9s} {len(x)/SR:5.2f}s peak {20*np.log10(np.abs(x).max()+1e-9):6.1f} rms {20*np.log10(np.sqrt(np.mean(x**2))+1e-9):6.1f}")
 (OUT / "sounds.json").write_text(json.dumps({"names": list(snd), "loops": info}))
