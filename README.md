@@ -5,18 +5,27 @@
 🎮 **プレイ:** https://8kai-no-ihen.vercel.app
 
 ## 遊び方
-- 扉が開いたら、ドラッグ／矢印キー・WASD で**かごの中を見回す**
-- **異変がなければ「開（招き入れる）」** — 来訪者を乗せて次の階へ
-- **異変があれば「閉（逃げる）」** — 締め出して次の階へ
-- 判断を誤れば…**異変に呑まれる／住人を見殺しに**。一度のミスで終わり
-- 異変は全20種・約50%で出現。目指すは8階。
+- 扉が開いたら、ドラッグ／矢印キー・WASD で**かごの中と扉の向こうを見回す**
+- **異変がなければ「開（招き入れる）」**：来訪者を乗せて次の階へ（Z / O キー）
+- **異変があれば「閉（逃げる）」**：締め出して次の階へ（X / C キー）
+- 一度でも見誤れば、そこで終わり。目指すは8階
+- 異変は全32種（`src/anomalies.js`）、出現率70%
 
-## 開発
-- Vite + Three.js（WebGL）
-- `npm install` → `npm run dev`（開発） / `npm run build`（本番ビルド）
+## 構成
+| ファイル | 役割 |
+|---|---|
+| `src/main.js` | 進行・判定・演出・描画ループ |
+| `src/world.js` | かご・扉・廊下の3D空間と照明 |
+| `src/actors.js` | 来訪者・鏡の中の自分・怪異 |
+| `src/anomalies.js` | 異変の一覧 |
+| `src/textures.js` | 質感・掲示物・LED表示（すべてコードで生成） |
+| `src/audio.js` | 音 |
+| `tools/convert-avatars.mjs` | 人物モデルの変換ツール |
+
+`npm install` → `npm run dev`（開発） / `npm run build`（本番ビルド）。Vite + Three.js。
 
 ## クレジット
-素材はすべて CC0。詳細は [CREDITS.md](CREDITS.md)。
+[CREDITS.md](CREDITS.md)
 
 ---
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

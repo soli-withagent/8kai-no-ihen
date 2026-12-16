@@ -1,13 +1,13 @@
 # クレジット / 素材出典
 
-すべて **CC0**（パブリックドメイン相当・商用利用可・帰属表示不要）。以下は記録用。
+## 人物の3Dモデル・動き（MIT License）
+| 用途 | ファイル | 元 |
+|---|---|---|
+| 来訪者・怪異 | `public/assets/people/woman*` | Microsoft Rocketbox「Female_Adult_05」＋歩行・立ち動作 |
+| 鏡の中の自分 | `public/assets/people/man*` | Microsoft Rocketbox「Business_Male_01」＋立ち動作 |
 
-## 3Dモデル（CC0）
-| 用途         | ファイル                          | モデル      | 作者 | 出典 |
-|--------------|-----------------------------------|------------|------|------|
-| 鏡に映る人物 | `public/assets/models/figure.glb` | Man in Suit | Quaternius | poly.pizza/m/mQnGoME1ez |
-
-※ 差し替えは figure.glb を置き換えるだけで自動反映されます。
+出典: https://github.com/microsoft/Microsoft-Rocketbox （Copyright (c) 2020 Microsoft / MIT）
+ライセンス全文: `public/assets/people/LICENSE.txt`。軽量化・服の色替え・怪異への変形を加えています。
 
 ## 効果音（Freesound, CC0）
 | 用途        | ファイル        | Freesound ID | 元タイトル |
@@ -20,9 +20,5 @@
 
 ※ モーター（移動）音は Web Audio による合成音。
 
-## テクスチャ（ambientCG, CC0）
-| 用途            | セット |
-|-----------------|--------|
-| ステンレス金属  | Metal032（法線/粗さ/金属マップを使用） |
-
-※ 床は御影石風のプロシージャル生成。
+## 質感・掲示物
+金属・カーペット・廊下・ポスター・LED表示は、すべてコードで生成（`src/textures.js`）。
